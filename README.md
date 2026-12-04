@@ -96,6 +96,8 @@ ninesh init [options]
 | `--omz` | `-o` | Install oh-my-zsh plugins (autosuggestions, completions, syntax highlighting) |
 | `--starship` | `-s` | Add [Starship](https://starship.rs) prompt to `~/.zshrc` |
 | `--ninesh` | `-n` | Add ninesh shortcut aliases (`n`, `na`, `no`, `ni`) |
+| `--jump` | `-j` | Add autojump-style directory jumping (`j`, `jd`, `jp`) |
+| `--pwsh` | `-p` | Add shortcuts and directory jumping to your PowerShell `$PROFILE` |
 
 **Examples:**
 
@@ -108,6 +110,9 @@ ninesh init -b -n
 
 # Just add ninesh aliases
 ninesh init -n
+
+# Windows: PowerShell shortcuts + directory jumping
+ninesh init -p
 ```
 
 **What gets installed:**
@@ -119,6 +124,35 @@ ninesh init -n
 | `-o` | `zsh-autosuggestions`, `zsh-completions`, `fast-syntax-highlighting` |
 | `-s` | Starship prompt via `eval "$(starship init zsh)"` |
 | `-n` | Shortcuts: `n` → ninesh, `na` → ninesh add, `no` → ninesh obsidian, `ni` → ninesh init |
+| `-j` | Jump plugin for `~/.zshrc` or `~/.bashrc` |
+| `-p` | PowerShell block in `$PROFILE`: `n`, `na`, `no`, `j`, `jd`, `jp` |
+
+### Windows / PowerShell
+
+`-p` asks PowerShell itself for `$PROFILE` (works with both Windows PowerShell
+5.1 and PowerShell 7+), creates the file when it does not exist yet, and appends
+a marker-wrapped block, so running `ninesh init -p` again replaces the block
+instead of stacking duplicates.
+
+```powershell
+ninesh init -p
+```
+
+It provides:
+
+| Command | Does |
+|---------|------|
+| `j` | Jump to the best matching directory (`j` alone shows the top directories) |
+| `jd [n]` | Show the `n` most visited directories |
+| `jp` | Purge directories that no longer exist |
+| `n` / `na` / `no` | `ninesh` / `ninesh add` / `ninesh obsidian` |
+
+Every prompt records the current directory in the background, so the jump
+database fills up the same way it does with zsh and bash.
+
+`ni` is intentionally **not** provided on PowerShell: `ni` is the built-in alias
+for `New-Item`, and aliases take precedence over functions, so the definition
+would be silently shadowed. Use `ninesh init` directly.
 
 ---
 

@@ -10,6 +10,7 @@ import { parseGitUrl } from 'comuse-shared'
 import { execa } from 'execa'
 import c from 'picocolors'
 import { rootPath, uPath } from '../../constants'
+import { resolveBaseDirs } from './resolve'
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url))
 
@@ -20,7 +21,7 @@ export interface BasicConfigJson {
   alias: Record<string, string>
 }
 
-const defaultBaseUrl = `${uPath}/Code`
+const defaultBaseUrl = path.join(uPath, 'Code')
 const defaults: BasicConfigJson = {
   base: [defaultBaseUrl],
   hooks: {},
@@ -137,17 +138,10 @@ function resolveConfig(config: Pick<BasicConfigJson, 'base'>, defaults: BasicCon
   if (!Array.isArray(dataConfig.base))
     dataConfig.base = dataConfig.base ? [dataConfig.base] : defaults.base
 
-  dataConfig.base = dataConfig.base.map((baseDir: string) => {
-    switch (baseDir[0]) {
-      case '.':
-        return path.join(path.dirname(configPath), baseDir)
-      case '~':
-        return baseDir.replace('~', uPath as string)
-      case '/':
-        return baseDir
-      default:
-        return path.join(process.cwd(), baseDir)
-    }
+  dataConfig.base = resolveBaseDirs(dataConfig.base, {
+    configPath,
+    home: uPath,
+    cwd: process.cwd(),
   })
 
   return dataConfig

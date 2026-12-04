@@ -19,6 +19,11 @@ done
   const bashTargetRoot = resolve('dist/plugins/bash')
   await fs.ensureDir(bashTargetRoot)
   await fs.copy(bashFrom, bashTargetRoot)
+
+  // pwsh plugin (PowerShell 5.1 + 7+, enabled via `ninesh init --pwsh`)
+  const pwshFrom = resolve('src/app/shell/plugins/pwsh')
+  const pwshTargetRoot = resolve('dist/plugins/pwsh')
+  await fs.copy(pwshFrom, pwshTargetRoot)
 }
 
 run()

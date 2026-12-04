@@ -1,5 +1,6 @@
 import fs from 'node:fs'
 import path from 'node:path'
+import process from 'node:process'
 import { rootPath } from '../../constants'
 
 const DB_PATH = path.join(rootPath, 'jump.json')
@@ -51,6 +52,49 @@ export interface Database {
   entries: Record<string, Entry>
 }
 
+/**
+ * Canonical form of a directory key.
+ *
+ * Windows keeps its native `C:\Users\me\Code` spelling everywhere else (fs,
+ * process.cwd()), but the database stores `/` separators so that matching can
+ * split on a single separator — see match.ts. On POSIX the path is left
+ * untouched (a literal backslash is a legal filename character there).
+ */
+export function toDbKey(dirPath: string): string {
+  const resolved = path.resolve(dirPath)
+  return process.platform === 'win32' ? resolved.replace(/\\/g, '/') : resolved
+}
+
+/**
+ * Rewrite legacy backslash keys (`C:\Users\me\Code`) written by versions
+ * before the normalisation above. Returns true when the db was changed so the
+ * caller can persist it.
+ */
+export function migrateSeparators(db: Database): boolean {
+  let changed = false
+
+  for (const [key, entry] of Object.entries(db.entries)) {
+    if (!key.includes('\\'))
+      continue
+
+    const normalized = key.replace(/\\/g, '/')
+    const existing = db.entries[normalized]
+
+    // Same directory may have been recorded with both spellings
+    if (existing) {
+      existing.weight = Math.max(existing.weight, entry.weight)
+      existing.lastVisited = Math.max(existing.lastVisited, entry.lastVisited)
+    }
+    else
+      db.entries[normalized] = entry
+
+    delete db.entries[key]
+    changed = true
+  }
+
+  return changed
+}
+
 function validate(db: unknown): db is Database {
   if (!db || typeof db !== 'object')
     return false
@@ -75,8 +119,12 @@ function load(): Database {
     if (fs.existsSync(DB_PATH)) {
       const raw = fs.readFileSync(DB_PATH, 'utf-8')
       const parsed = JSON.parse(raw)
-      if (validate(parsed))
+      if (validate(parsed)) {
+        // One-off upgrade of databases written with Windows separators
+        if (process.platform === 'win32' && migrateSeparators(parsed))
+          save(parsed)
         return parsed
+      }
     }
   }
   catch {
@@ -98,7 +146,7 @@ function save(db: Database): void {
 }
 
 export function add(dirPath: string): void {
-  const normalized = path.resolve(dirPath)
+  const normalized = toDbKey(dirPath)
 
   // Skip paths that are not useful for directory jumping
   if (shouldExclude(normalized))
