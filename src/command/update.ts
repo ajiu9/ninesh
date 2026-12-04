@@ -17,11 +17,11 @@ export interface UpdateOptions {
   check?: boolean
 }
 
-function detectPackageManager(): PackageManager {
+export function detectPackageManager(argv: string[] = process.argv): PackageManager {
   // 检测当前 ninesh 可执行文件的安装路径
-  // 使用 process.argv[1] 而不是 process.execPath
+  // 使用 argv[1] 而不是 process.execPath
   // 因为 process.execPath 返回的是 Node.js 的路径，而不是包管理器的路径
-  const execPath = (process.argv[1] || '').toLowerCase()
+  const execPath = (argv[1] || '').toLowerCase()
 
   // pnpm 的特征路径（支持多种安装位置）
   if (execPath.includes('/pnpm/')
@@ -126,7 +126,7 @@ async function checkZshConfig(): Promise<void> {
       initialValue: true,
     })
 
-    if (shouldInstall) {
+    if (shouldInstall === true) {
       const block = generateBlock(ZSH_MARKER, `source ${expectedPath}`)
       writeFileSync(zshrcPath, content + block)
       p.log.success(c.green('Added ninesh zsh config to .zshrc'))
@@ -165,7 +165,7 @@ async function checkBashConfig(): Promise<void> {
       initialValue: true,
     })
 
-    if (shouldInstall) {
+    if (shouldInstall === true) {
       const block = generateBlock(BASH_MARKER, `source ${expectedPath}`)
       writeFileSync(bashrcPath, content + block)
       p.log.success(c.green('Added ninesh bash config to .bashrc'))
@@ -213,6 +213,48 @@ async function fetchLatestVersion(packageName: string): Promise<{ version: strin
   throw new Error('Failed to fetch latest version from all registries')
 }
 
+export function buildInstallCommand(
+  packageManager: PackageManager,
+  packageName: string,
+  registry: string,
+): { binary: string, args: string[] } {
+  // `yarn` falls back to npm: yarn berry dropped `global add`, and npm is what
+  // the previous code effectively ran for it anyway.
+  if (packageManager === 'pnpm')
+    return { binary: 'pnpm', args: ['add', '-g', `${packageName}@latest`, '--registry', registry] }
+
+  return { binary: 'npm', args: ['install', '-g', `${packageName}@latest`, '--registry', registry] }
+}
+
+type Runner = (binary: string, args: string[]) => Promise<unknown>
+
+/**
+ * Run the global install. `run` is injectable so the command construction can
+ * be covered without touching a real package manager.
+ */
+export async function installLatest(
+  packageManager: PackageManager,
+  packageName: string,
+  registry: string,
+  run: Runner = (binary, args) => execa(binary, args, { stdio: 'inherit' }),
+): Promise<void> {
+  const { binary, args } = buildInstallCommand(packageManager, packageName, registry)
+  await run(binary, args)
+}
+
+/**
+ * Shell config repair must never fail the command: the package is already
+ * installed at this point, and prompts throw in a non-interactive shell.
+ */
+async function checkShellConfigSafely(): Promise<void> {
+  try {
+    await checkAndPromptShellConfig()
+  }
+  catch (error) {
+    p.log.warn(c.yellow(`Skipped shell config check: ${String(error)}`))
+  }
+}
+
 export async function run(options: UpdateOptions = {}): Promise<void> {
   const currentVersion = pkgJson.version
   const packageName = pkgJson.name
@@ -222,77 +264,68 @@ export async function run(options: UpdateOptions = {}): Promise<void> {
   const s = p.spinner()
   s.start('Checking for updates...')
 
+  let latestVersion: string
+  let registry: string
+
   try {
-    // Get latest version from npm — official registry first, mirror as fallback
-    const { version: latestVersion, registry } = await fetchLatestVersion(packageName)
-
-    s.stop(`Latest version: ${c.cyan(`v${latestVersion}`)}`)
-
-    // Compare versions
-    if (semver.lte(latestVersion, currentVersion)) {
-      p.log.success(c.green('You are already on the latest version!'))
-
-      // Still check shell config
-      await checkAndPromptShellConfig()
-      return
-    }
-
-    // Check only mode
-    if (options.check) {
-      p.log.info(`A new version is available: ${c.yellow(`v${latestVersion}`)}`)
-      p.log.info(`Run ${c.cyan('ninesh update')} to update.`)
-      return
-    }
-
-    // Ask for confirmation
-    const shouldUpdate = await p.confirm({
-      message: `Update to ${c.cyan(`v${latestVersion}`)}?`,
-      initialValue: true,
-    })
-
-    if (!shouldUpdate) {
-      p.log.info('Update cancelled.')
-      return
-    }
-
-    // Update the package globally
-    const updateSpinner = p.spinner()
-    updateSpinner.start('Updating ninesh...')
-
-    const pkgManager = detectPackageManager()
-
-    if (pkgManager === 'pnpm') {
-      await execa('pnpm', [
-        'add',
-        '-g',
-        `${packageName}@latest`,
-        '--registry',
-        registry,
-      ], {
-        stdio: 'inherit',
-      })
-    }
-    else {
-      await execa('npm', [
-        'install',
-        '-g',
-        `${packageName}@latest`,
-        '--registry',
-        registry,
-      ], {
-        stdio: 'inherit',
-      })
-    }
-
-    updateSpinner.stop(`Updated to ${c.green(`v${latestVersion}`)}!`)
-    p.log.success(c.green('ninesh has been updated successfully!'))
-
-    // Check shell config after update
-    await checkAndPromptShellConfig()
+    const latest = await fetchLatestVersion(packageName)
+    latestVersion = latest.version
+    registry = latest.registry
   }
   catch (error) {
     s.stop('Failed to check for updates')
-    p.log.error(c.red(`Failed to update: ${String(error)}`))
+    p.log.error(c.red(`Failed to check for updates: ${String(error)}`))
     throw error
   }
+
+  s.stop(`Latest version: ${c.cyan(`v${latestVersion}`)}`)
+
+  // Compare versions
+  if (semver.lte(latestVersion, currentVersion)) {
+    p.log.success(c.green('You are already on the latest version!'))
+
+    // Still check shell config
+    await checkShellConfigSafely()
+    return
+  }
+
+  // Check only mode
+  if (options.check) {
+    p.log.info(`A new version is available: ${c.yellow(`v${latestVersion}`)}`)
+    p.log.info(`Run ${c.cyan('ninesh update')} to update.`)
+    return
+  }
+
+  // Ask for confirmation
+  const shouldUpdate = await p.confirm({
+    message: `Update to ${c.cyan(`v${latestVersion}`)}?`,
+    initialValue: true,
+  })
+
+  // p.confirm resolves to a cancel symbol, which is truthy
+  if (shouldUpdate !== true) {
+    p.log.info('Update cancelled.')
+    return
+  }
+
+  const packageManager = detectPackageManager()
+  const { binary } = buildInstallCommand(packageManager, packageName, registry)
+
+  // Never keep a clack spinner running while the package manager owns the
+  // terminal: both repaint the same lines, which garbles the output into
+  // `Updating nineshPP` / `resolvedPPPPackages: +1 -1`.
+  p.log.step(c.cyan(`Installing ${packageName}@latest via ${binary}...`))
+
+  try {
+    await installLatest(packageManager, packageName, registry)
+  }
+  catch (error) {
+    p.log.error(c.red(`Failed to install ${packageName}@latest: ${String(error)}`))
+    throw error
+  }
+
+  p.log.success(c.green(`ninesh has been updated to v${latestVersion}!`))
+
+  // Check shell config after update
+  await checkShellConfigSafely()
 }
