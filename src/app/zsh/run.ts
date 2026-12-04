@@ -11,6 +11,7 @@ import * as p from '@clack/prompts'
 import c from 'picocolors'
 
 import { pushStringToTarget } from '../../utils'
+import { initPwsh } from '../shell/plugins/pwsh'
 
 const _homeDir = homedir()
 const zshrcPath = path.join(_homeDir, '.zshrc')
@@ -57,6 +58,11 @@ alias ni="ninesh init"`,
     else
       await execCommand('jump bash', `source ${bashDir}/jump.sh`, targetPath)
   }
+
+  // PowerShell keeps its own $PROFILE and has no equivalent of
+  // .zshrc / .bashrc, so it is handled by its own installer.
+  if (args.pwsh)
+    await initPwsh(path.resolve(__dirname, 'plugins/pwsh/ninesh.ps1'))
 
   if (args.starship)
     await execCommand('starship', `eval "$(starship init zsh)"`, zshrcPath)

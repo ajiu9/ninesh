@@ -19,12 +19,29 @@ function isSubsequence(pattern: string, str: string): boolean {
 }
 
 /**
+ * Split a path into its directory segments, accepting both separators.
+ *
+ * Database keys are stored with `/`, but values reaching the matcher can still
+ * use `\` on Windows (`process.cwd()` returns `C:\Users\me\code`). Splitting on
+ * `/` alone left a whole Windows path as a single segment, which voided the
+ * per-component constraint below: `ninesh` became a subsequence of the entire
+ * `C:\Users\Administrator\Documents\deepseek-harness\default-workspace`.
+ *
+ * The trade-off is that a POSIX directory whose name literally contains a
+ * backslash is now treated as two segments; that cannot be both portable and
+ * faithful, and the portability matters more here.
+ */
+function pathSegments(dirPath: string): string[] {
+  return dirPath.split(/[\\/]/).filter(Boolean)
+}
+
+/**
  * Check if `pattern` matches any directory segment in the path.
  * Like z.sh/zoxide, matching is constrained to individual path components
  * to prevent false positives like "notes" matching "node_test".
  */
 function matchesAnySegment(pattern: string, dirPath: string): boolean {
-  const segments = dirPath.split('/').filter(Boolean)
+  const segments = pathSegments(dirPath)
   return segments.some(seg => isSubsequence(pattern, seg))
 }
 
@@ -34,7 +51,7 @@ function matchesAnySegment(pattern: string, dirPath: string): boolean {
  */
 function matchQuality(query: string, dirPath: string): number {
   const lowerPath = dirPath.toLowerCase()
-  const segments = lowerPath.split('/').filter(Boolean)
+  const segments = pathSegments(lowerPath)
 
   if (segments.length === 0)
     return 0
@@ -91,8 +108,8 @@ function matchQuality(query: string, dirPath: string): number {
  * Paths under the same project tree as CWD get a significant boost.
  */
 function proximityBonus(cwd: string, dirPath: string): number {
-  const cwdSegs = cwd.toLowerCase().split('/').filter(Boolean)
-  const pathSegs = dirPath.toLowerCase().split('/').filter(Boolean)
+  const cwdSegs = pathSegments(cwd.toLowerCase())
+  const pathSegs = pathSegments(dirPath.toLowerCase())
 
   let common = 0
   for (let i = 0; i < Math.min(cwdSegs.length, pathSegs.length); i++) {

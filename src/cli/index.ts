@@ -130,6 +130,11 @@ For more information on a specific command, run:
         describe: 'Add autojump-style directory jumping (j command)',
         type: 'boolean',
       })
+      .option('pwsh', {
+        alias: 'p',
+        describe: 'Add ninesh shortcuts and directory jumping to your PowerShell $PROFILE',
+        type: 'boolean',
+      })
       .help(),
     async (args) => {
       header()

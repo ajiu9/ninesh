@@ -1,11 +1,11 @@
-import process from 'node:process'
+import path from 'node:path'
 import { execa } from 'execa'
 import c from 'picocolors'
 import semver from 'semver'
-import { pkgJson } from '../constants'
+import { pkgJson, rootPath } from '../constants'
 
 const CHECK_INTERVAL = 1000 * 60 * 60 * 24 // 1 day
-const CACHE_FILE = `${process.env.HOME}/.ninesh/.version-check`
+const CACHE_FILE = path.join(rootPath, '.version-check')
 
 interface VersionCache {
   lastChecked: number
@@ -27,7 +27,7 @@ async function getCache(): Promise<VersionCache | null> {
 async function setCache(latestVersion: string): Promise<void> {
   try {
     const fs = await import('fs-extra')
-    await fs.ensureDir(`${process.env.HOME}/.ninesh`)
+    await fs.ensureDir(rootPath)
     await fs.writeJson(CACHE_FILE, {
       lastChecked: Date.now(),
       latestVersion,

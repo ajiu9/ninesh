@@ -37,7 +37,8 @@
     "check": "tsc --incremental --noEmit",
     "picocolors": "^1.0.1",
     "prepare": "simple-git-hooks",
-    "test": "pnpm build && pnpm -C packages/obsidian test",
+    "test": "pnpm build && pnpm test:unit",
+    "test:unit": "node --import tsx --test \"src/**/*.test.ts\"",
     "dev": "pnpm build && pnpm link --global",
     "start": "tsx ./src/cli.ts"
   },
