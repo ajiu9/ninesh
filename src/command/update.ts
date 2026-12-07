@@ -6,10 +6,54 @@ import * as p from '@clack/prompts'
 import { execa } from 'execa'
 import c from 'picocolors'
 import semver from 'semver'
+import { stabilizeInstallPath } from '../app/shell/installPath'
 import { pkgJson } from '../constants'
 
 const ZSH_MARKER = 'custom zsh'
 const BASH_MARKER = 'custom bash'
+
+// `source` / `.` 行：前面缩进、中间路径、后面可能有 `\r` 之类的尾随空白。
+const SOURCE_LINE = /^(\s*(?:source|\.)\s+)(\S+)(\s*)$/
+// 只处理 ninesh 自己写进去的路径：别的包在 .pnpm 下同样带版本号，但那不归
+// `ninesh update` 管，改了会让提示文案变得名不副实。
+const VERSIONED_NINESH = /[\\/]\.pnpm[\\/]ninesh@[^\\/]+[\\/]/
+
+/**
+ * 把指向 pnpm 版本化目录的 `source` 行改写到全局软链路径。
+ *
+ * 旧版本写进 rc 的是 `<root>/.pnpm/ninesh@2.1.14/node_modules/ninesh/...`，
+ * 升级后 pnpm 删掉旧目录，注释、别名以外的每一行 `source` 都成了死链。
+ * 现在统一改成 `<root>/node_modules/ninesh/...`，跨版本可用。
+ *
+ * 只改真正能落地的行：目标文件不存在就不动，避免把用户配置写成新的坏路径。
+ */
+export function rewriteVersionedSources(
+  content: string,
+  exists: (target: string) => boolean = existsSync,
+): { content: string, changed: Array<{ from: string, to: string }> } {
+  const changed: Array<{ from: string, to: string }> = []
+
+  const next = content.split('\n').map((line) => {
+    const match = line.match(SOURCE_LINE)
+    if (!match)
+      return line
+
+    const [, prefix, target, suffix] = match
+
+    if (!VERSIONED_NINESH.test(target))
+      return line
+
+    const stable = stabilizeInstallPath(target)
+
+    if (stable === target || !exists(stable))
+      return line
+
+    changed.push({ from: target, to: stable })
+    return `${prefix}${stable}${suffix}`
+  }).join('\n')
+
+  return { content: next, changed }
+}
 
 type PackageManager = 'npm' | 'pnpm' | 'yarn'
 
@@ -100,6 +144,25 @@ function removeConfig(content: string, markerName: string): string {
   return content.replace(regex, '').trim()
 }
 
+async function repairVersionedSources(rcPath: string, content: string): Promise<string> {
+  const { content: next, changed } = rewriteVersionedSources(content)
+
+  if (!changed.length)
+    return content
+
+  const shouldRepair = await p.confirm({
+    message: `${changed.length} ninesh path(s) in ${c.cyan(rcPath)} point at an old version. Repair them?`,
+    initialValue: true,
+  })
+
+  if (shouldRepair !== true)
+    return content
+
+  writeFileSync(rcPath, next)
+  p.log.success(c.green(`Repaired ${changed.length} outdated ninesh path(s) in ${rcPath}`))
+  return next
+}
+
 async function checkAndPromptShellConfig(): Promise<void> {
   const defaultShell = getDefaultShell()
 
@@ -117,7 +180,7 @@ async function checkZshConfig(): Promise<void> {
   if (!existsSync(zshrcPath))
     return
 
-  const content = readFileSync(zshrcPath, 'utf-8')
+  const content = await repairVersionedSources(zshrcPath, readFileSync(zshrcPath, 'utf-8'))
   const { found, currentPath } = findConfig(content, ZSH_MARKER)
 
   if (!found) {
@@ -156,7 +219,7 @@ async function checkBashConfig(): Promise<void> {
   if (!existsSync(bashrcPath))
     return
 
-  const content = readFileSync(bashrcPath, 'utf-8')
+  const content = await repairVersionedSources(bashrcPath, readFileSync(bashrcPath, 'utf-8'))
   const { found, currentPath } = findConfig(content, BASH_MARKER)
 
   if (!found) {

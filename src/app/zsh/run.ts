@@ -11,6 +11,7 @@ import * as p from '@clack/prompts'
 import c from 'picocolors'
 
 import { pushStringToTarget } from '../../utils'
+import { stabilizeInstallPath } from '../shell/installPath'
 import { initPwsh } from '../shell/plugins/pwsh'
 
 const _homeDir = homedir()
@@ -30,8 +31,11 @@ function getDefaultRcPath(): string {
 
 export async function run(args: ArgumentsCamelCase) {
   const __dirname = fileURLToPath(new URL('.', import.meta.url))
-  const zshDir = path.resolve(__dirname, 'plugins/zsh')
-  const bashDir = path.resolve(__dirname, 'plugins/bash')
+  // Write the pnpm-stable path (global node_modules symlink) instead of the
+  // versioned `.pnpm/ninesh@x.y.z/...` one: the latter disappears on upgrade
+  // and leaves a broken `source` line in the user's rc file.
+  const zshDir = stabilizeInstallPath(path.resolve(__dirname, 'plugins/zsh'))
+  const bashDir = stabilizeInstallPath(path.resolve(__dirname, 'plugins/bash'))
 
   if (args.bash)
     await execCommand('custom bash', `source ${bashDir}/index.sh`, bashrcPath)
@@ -62,7 +66,7 @@ alias ni="ninesh init"`,
   // PowerShell keeps its own $PROFILE and has no equivalent of
   // .zshrc / .bashrc, so it is handled by its own installer.
   if (args.pwsh)
-    await initPwsh(path.resolve(__dirname, 'plugins/pwsh/ninesh.ps1'))
+    await initPwsh(stabilizeInstallPath(path.resolve(__dirname, 'plugins/pwsh/ninesh.ps1')))
 
   if (args.starship)
     await execCommand('starship', `eval "$(starship init zsh)"`, zshrcPath)

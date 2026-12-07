@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { describe, it } from 'node:test'
-import { buildInstallCommand, detectPackageManager, installLatest } from './update'
+import { buildInstallCommand, detectPackageManager, installLatest, rewriteVersionedSources } from './update'
 
 const REGISTRY = 'https://registry.npmjs.org'
 
@@ -71,5 +71,63 @@ describe('installLatest', () => {
       }),
       /npm exploded/,
     )
+  })
+})
+
+describe('rewriteVersionedSources', () => {
+  const STALE = '/Users/me/Library/pnpm/global/5/.pnpm/ninesh@2.1.14/node_modules/ninesh/dist/plugins/zsh/plugins/jump.zsh'
+  const STABLE = '/Users/me/Library/pnpm/global/5/node_modules/ninesh/dist/plugins/zsh/plugins/jump.zsh'
+
+  it('repoints a stale jump block at the pnpm global symlink', () => {
+    const content = `# <<< jump zsh initialize <<<\nsource ${STALE}\n# <<< jump zsh initialize <<<\n`
+
+    const { content: next, changed } = rewriteVersionedSources(content, path => path === STABLE)
+
+    assert.deepEqual(changed, [{ from: STALE, to: STABLE }])
+    assert.match(next, /^source \/Users\/me\/Library\/pnpm\/global\/5\/node_modules\/ninesh\/dist\/plugins\/zsh\/plugins\/jump\.zsh$/m)
+  })
+
+  it('leaves the line alone when the stable target is missing too', () => {
+    const content = `source ${STALE}\n`
+
+    const { content: next, changed } = rewriteVersionedSources(content, () => false)
+
+    assert.deepEqual(changed, [])
+    assert.equal(next, content)
+  })
+
+  it('never rewrites comments, aliases or non-source lines', () => {
+    const content = [
+      `# source ${STALE}`,
+      'alias n="ninesh"',
+      `  source ${STALE}  `,
+      '',
+    ].join('\n')
+
+    const { content: next, changed } = rewriteVersionedSources(content, path => path === STABLE)
+
+    assert.equal(changed.length, 1)
+    assert.match(next, /^# source .*\.pnpm\/ninesh@2\.1\.14/m)
+    assert.match(next, /^alias n="ninesh"$/m)
+    // 保留行首缩进和尾随空白
+    assert.match(next, /^ {2}source \/Users\/me\/Library\/pnpm\/global\/5\/node_modules\/ninesh\/dist\/plugins\/zsh\/plugins\/jump\.zsh {2}$/m)
+  })
+
+  it('ignores pnpm paths that belong to other packages', () => {
+    const other = 'source /Users/me/Library/pnpm/global/5/.pnpm/wyvue@1.0.0/node_modules/wyvue/dist/index.zsh\n'
+
+    const { content: next, changed } = rewriteVersionedSources(other, () => true)
+
+    assert.deepEqual(changed, [])
+    assert.equal(next, other)
+  })
+
+  it('preserves CRLF line endings', () => {
+    const content = `# <<< jump zsh initialize <<<\r\nsource ${STALE}\r\n# <<< jump zsh initialize <<<\r\n`
+
+    const { content: next } = rewriteVersionedSources(content, path => path === STABLE)
+
+    assert.equal(next.split('\r\n').length - 1, 3)
+    assert.ok(next.includes(STABLE))
   })
 })
