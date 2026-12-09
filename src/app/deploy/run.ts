@@ -1,6 +1,7 @@
 import type { ArgumentsCamelCase } from 'yargs'
 import { existsSync } from 'node:fs'
 import http from 'node:http'
+import { homedir } from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
 import * as p from '@clack/prompts'
@@ -8,6 +9,7 @@ import { execa } from 'execa'
 import fs from 'fs-extra'
 import c from 'picocolors'
 import { defaultServerConfig, type DeployConfig, type DeployProjectConfig, loadDeployConfig, saveDeployConfig } from './config'
+import { suggestDeployPaths } from './paths'
 import { ensurePackages, importFromCWD } from './utils'
 
 // ============================================================
@@ -141,8 +143,13 @@ async function runAdd(config?: DeployConfig): Promise<void> {
   const gitHost = gitUrl.match(/github\.com/) ? 'github.com' : 'git.example.com'
   const owner = gitUrl.split('/').slice(-2)[0] || 'user'
 
-  const defaultSourceDir = `/root/Code/${gitHost}/${owner}/${repoName}`
-  const defaultTargetDir = `/usr/share/nginx/html/${repoName}`
+  const { sourceDir: defaultSourceDir, targetDir: defaultTargetDir } = suggestDeployPaths({
+    platform: process.platform,
+    home: homedir(),
+    gitHost,
+    owner,
+    repoName,
+  })
 
   // 显示默认值摘要，让用户确认
   p.log.info(c.cyan('\n项目配置预览:'))

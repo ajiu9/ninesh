@@ -92,7 +92,7 @@ For more information on a specific command, run:
         await obsidianRun(args)
       }
       catch (error) {
-        handleError(error)
+        handleError(error, 'Failed to generate note')
       }
     },
   )
@@ -167,7 +167,7 @@ For more information on a specific command, run:
         await projectRun(args)
       }
       catch (error) {
-        handleError(error)
+        handleError(error, 'Failed to add repository')
       }
     },
   )
@@ -314,8 +314,10 @@ instance
   .help()
   .argv
 
-function handleError(error: unknown) {
-  p.log.error(c.inverse(c.red(' Failed to clone ')))
+function handleError(error: unknown, context = 'Command failed') {
+  // Every command funnels through here, so the banner has to name the command
+  // that failed instead of always claiming a clone went wrong (#24).
+  p.log.error(c.inverse(c.red(` ${context} `)))
   p.log.error(c.red(`✘ ${String(error)}`))
   process.exit(1)
 }
