@@ -1,6 +1,6 @@
 import type { ArgumentsCamelCase } from 'yargs'
 import { existsSync } from 'node:fs'
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
@@ -10,6 +10,7 @@ import { parseGitUrl } from 'comuse-shared'
 import { execa } from 'execa'
 import c from 'picocolors'
 import { rootPath, uPath } from '../../constants'
+import { buildGitEnv } from './gitEnv'
 import { resolveBaseDirs } from './resolve'
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url))
@@ -65,11 +66,11 @@ async function init(pathArg: string, baseDir?: string) {
   await mkdir(targetPath, { recursive: true })
 
   p.log.info(c.green(`Cloning into ${targetPath}`))
-  // TODO
-  // support window system
-  const env = Object.assign({
-    GIT_SSH: path.join(__dirname, '/command/ssh.js'),
-  }, process.env)
+
+  // The ssh helper is only wired up for SSH remotes: exporting `GIT_SSH` for
+  // every clone used to break Windows (`a .js file is not an executable`) and
+  // did nothing at all for HTTPS. See gitEnv.ts.
+  const env = buildGitEnv(repo, { helperPath: path.join(__dirname, 'command', 'ssh.js') })
 
   try {
     await execa('git',
@@ -82,6 +83,10 @@ async function init(pathArg: string, baseDir?: string) {
     )
   }
   catch (e) {
+    // The empty directory was created above; leaving it behind made a retry
+    // report "already exist" instead of cloning.
+    await rm(targetPath, { recursive: true, force: true }).catch(() => {})
+
     const error = e as Error
     p.log.error(`Failed to clone repository: ${error.message}`)
     throw error

@@ -1,6 +1,7 @@
 import type { Database } from './database'
 import assert from 'node:assert/strict'
 import path from 'node:path'
+import process from 'node:process'
 import { describe, it } from 'node:test'
 import { migrateSeparators, toDbKey } from './database'
 
@@ -12,7 +13,11 @@ describe('toDbKey', () => {
   it('resolves on the current platform without touching separators', () => {
     // On POSIX a literal backslash is a legal filename character, so it must
     // survive untouched (Windows normalisation is applied on win32 only).
-    assert.equal(toDbKey('some/dir'), path.resolve('some/dir'))
+    const expected = process.platform === 'win32'
+      ? path.resolve('some/dir').replace(/\\/g, '/')
+      : path.resolve('some/dir')
+
+    assert.equal(toDbKey('some/dir'), expected)
   })
 })
 
