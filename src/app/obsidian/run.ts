@@ -5,7 +5,10 @@ import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { createRequire } from 'node:module'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
+import * as p from '@clack/prompts'
+import c from 'picocolors'
 import { rootPath, uPath } from '../../constants'
+import { buildDefaultConfig, notePath } from './config'
 import { formatDate, getTasksData } from './utils/index'
 
 const scopeUrl = fileURLToPath(new URL('.', import.meta.url))
@@ -62,9 +65,13 @@ export async function run(argsOptions: ArgumentsCamelCase) {
     targetTemplateData = getTargetTemplateData(templateData)
   }
 
-  return writeFile(`${config[target].target}/${fileName}.md`, targetTemplateData).then(() => {
-    console.log('Generate file path:', `${config[target].target}/${fileName}.md`)
-  })
+  // The target directory may not exist yet (first run, fresh vault): create it
+  // instead of failing with ENOENT from writeFile (#24).
+  const filePath = notePath(config[target].target, fileName)
+  await mkdir(path.dirname(filePath), { recursive: true })
+  await writeFile(filePath, targetTemplateData)
+
+  console.log('Generate file path:', filePath)
 
   function getTargetTemplateData(data: string): string {
     if (target === 'weekly') {
@@ -81,33 +88,16 @@ async function loadConfig() {
   if (!existsSync(configDir)) await mkdir(configDir, { recursive: true })
 
   const exit = existsSync(configPath)
+  const defaultConfig = buildDefaultConfig(uPath)
 
-  const defaultConfig = {
-    daily: {
-      template: `${uPath}/Documents/Code/github.com/ajiu9/Notes/Extras/Templates/Calendar模板/Daily notes模板.md`,
-      target: `${uPath}/Documents/Code/github.com/ajiu9/Notes/Calendar/Daily notes`,
-    },
-    saturday: {
-      template: `${uPath}/Documents/Code/github.com/ajiu9/Notes/Extras/Templates/Calendar模板/Daily notes模板.md`,
-      target: `${uPath}/Documents/Code/github.com/ajiu9/Notes/Calendar/Daily notes`,
-    },
-    sunday: {
-      template: `${uPath}/Documents/Code/github.com/ajiu9/Notes/Extras/Templates/Calendar模板/Daily notes模板.md`,
-      target: `${uPath}/Documents/Code/github.com/ajiu9/Notes/Calendar/Daily notes`,
-    },
-    weekly: {
-      template: `${uPath}/Documents/Code/github.com/ajiu9/Notes/Extras/Templates/Calendar模板/Weekly notes模版.md`,
-      target: `${uPath}/Documents/Code/github.com/ajiu9/Notes/Calendar/Weekly`,
-    },
-    empty: {
-      target: `${uPath}/Documents/Code/github.com/ajiu9/Notes/0-Inbox`,
-    },
-    task: {
-      target: `${uPath}/Documents/Code/github.com/ajiu9/Notes/0-Inbox`,
-    },
-  }
-  if (!exit)
+  if (!exit) {
     await writeFile(configPath, JSON.stringify(defaultConfig, null, 2))
+
+    // The shipped default is one particular vault; say so on a machine where it
+    // is not there instead of silently creating the tree.
+    if (!existsSync(defaultConfig.empty.target))
+      p.log.warn(c.yellow(`Default vault does not exist yet: ${path.dirname(defaultConfig.empty.target)}. Creating it - edit ${configPath} to point at your own vault.`))
+  }
 
   config = await require(resolve('config.json'))
 }
