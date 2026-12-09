@@ -22,7 +22,7 @@ const winCtx: ResolveContext = {
  */
 describe('resolveBaseDir', () => {
   it('keeps POSIX absolute paths as-is', () => {
-    assert.equal(resolveBaseDir('/srv/code', posixCtx), '/srv/code')
+    assert.equal(resolveBaseDir('/srv/code', posixCtx, path.posix), '/srv/code')
   })
 
   it('keeps Windows absolute paths as-is', () => {
@@ -40,14 +40,14 @@ describe('resolveBaseDir', () => {
   })
 
   it('expands ~ to the home directory', () => {
-    assert.equal(resolveBaseDir('~/Code', posixCtx), '/home/me/Code')
-    assert.equal(resolveBaseDir('~', posixCtx), '/home/me')
+    assert.equal(resolveBaseDir('~/Code', posixCtx, path.posix), '/home/me/Code')
+    assert.equal(resolveBaseDir('~', posixCtx, path.posix), '/home/me')
     assert.equal(resolveBaseDir('~/Code', winCtx, path.win32), 'C:\\Users\\me\\Code')
     assert.equal(resolveBaseDir('~\\Code', winCtx, path.win32), 'C:\\Users\\me\\Code')
   })
 
   it('resolves ./ against the config file directory', () => {
-    assert.equal(resolveBaseDir('./code', posixCtx), '/home/me/.ninesh/code')
+    assert.equal(resolveBaseDir('./code', posixCtx, path.posix), '/home/me/.ninesh/code')
     assert.equal(
       resolveBaseDir('.\\code', winCtx, path.win32),
       'C:\\Users\\me\\.ninesh\\code',
@@ -55,7 +55,7 @@ describe('resolveBaseDir', () => {
   })
 
   it('resolves bare relative entries against the cwd', () => {
-    assert.equal(resolveBaseDir('code', posixCtx), '/work/current/code')
+    assert.equal(resolveBaseDir('code', posixCtx, path.posix), '/work/current/code')
     assert.equal(
       resolveBaseDir('code', winCtx, path.win32),
       'C:\\Windows\\Temp\\code',
@@ -66,7 +66,7 @@ describe('resolveBaseDir', () => {
 describe('resolveBaseDirs', () => {
   it('maps every entry', () => {
     assert.deepEqual(
-      resolveBaseDirs(['/srv/code', '~/Code', 'code'], posixCtx),
+      resolveBaseDirs(['/srv/code', '~/Code', 'code'], posixCtx, path.posix),
       ['/srv/code', '/home/me/Code', '/work/current/code'],
     )
   })

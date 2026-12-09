@@ -23,8 +23,27 @@ describe('detectPackageManager', () => {
     assert.equal(detectPackageManager(argv), 'yarn')
   })
 
+  it('detects pnpm from a Windows global path', () => {
+    const argv = ['node', 'C:\\Users\\me\\AppData\\Local\\pnpm\\global\\5\\node_modules\\ninesh\\bin\\index.js']
+
+    assert.equal(detectPackageManager(argv), 'pnpm')
+  })
+
+  it('detects pnpm from a Windows .pnpm store path', () => {
+    const argv = ['node', 'C:\\Users\\me\\AppData\\Local\\pnpm\\.pnpm\\ninesh@2.2.0\\node_modules\\ninesh\\bin\\index.js']
+
+    assert.equal(detectPackageManager(argv), 'pnpm')
+  })
+
+  it('detects yarn from a Windows global path', () => {
+    const argv = ['node', 'C:\\Users\\me\\AppData\\Local\\Yarn\\Data\\global\\node_modules\\ninesh\\bin\\index.js']
+
+    assert.equal(detectPackageManager(argv), 'yarn')
+  })
+
   it('defaults to npm', () => {
     assert.equal(detectPackageManager(['node', '/usr/local/lib/node_modules/ninesh/bin/index.js']), 'npm')
+    assert.equal(detectPackageManager(['node', 'C:\\Program Files\\nodejs\\node_modules\\ninesh\\bin\\index.js']), 'npm')
     // argv[1] can be missing when the module is used programmatically
     assert.equal(detectPackageManager(['node']), 'npm')
   })

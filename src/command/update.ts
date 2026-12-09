@@ -65,7 +65,10 @@ export function detectPackageManager(argv: string[] = process.argv): PackageMana
   // 检测当前 ninesh 可执行文件的安装路径
   // 使用 argv[1] 而不是 process.execPath
   // 因为 process.execPath 返回的是 Node.js 的路径，而不是包管理器的路径
-  const execPath = (argv[1] || '').toLowerCase()
+  //
+  // Windows 的路径是反斜杠，先统一成正斜杠，否则下面的 `includes('/pnpm/')`
+  // 永远匹配不上，pnpm/yarn 装的包会被当成 npm 重装到另一个全局目录。
+  const execPath = (argv[1] || '').toLowerCase().replace(/\\/g, '/')
 
   // pnpm 的特征路径（支持多种安装位置）
   if (execPath.includes('/pnpm/')

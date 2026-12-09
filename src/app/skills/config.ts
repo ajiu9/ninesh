@@ -78,9 +78,13 @@ export function getSkillsConfigPath(): string {
 
 /**
  * 展开路径中的 ~ 为 homedir
+ *
+ * `~/x` 是 POSIX 写法，`~\x` 是 PowerShell 常见写法，两种都认。
  */
 export function expandHome(p: string): string {
-  if (p.startsWith('~/'))
+  if (p === '~')
+    return home
+  if (p.startsWith('~/') || p.startsWith('~\\'))
     return path.join(home, p.slice(2))
   return p
 }

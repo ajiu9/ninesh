@@ -1,11 +1,12 @@
 import type { ArgumentsCamelCase } from 'yargs'
 import type { SkillsConfig } from './config'
-import { existsSync, lstatSync, mkdirSync, readdirSync, readlinkSync, renameSync, symlinkSync, unlinkSync } from 'node:fs'
+import { existsSync, lstatSync, mkdirSync, readdirSync, renameSync } from 'node:fs'
 import { homedir } from 'node:os'
 import path from 'node:path'
 import * as p from '@clack/prompts'
 import c from 'picocolors'
 import { expandHome, getSkillsConfigPath, KNOWN_APPS, loadSkillsConfig, saveSkillsConfig } from './config'
+import { createDirLink, readLinkTarget, removeDirLink, sameDirLink } from './link'
 
 /**
  * 扫描已知应用，返回已安装的候选列表
@@ -36,10 +37,11 @@ function cleanDeadLinks(targetDir: string): string[] {
   for (const entry of entries) {
     const fullPath = path.join(targetDir, entry)
     try {
-      if (lstatSync(fullPath).isSymbolicLink()) {
+      // 软链接和 Windows junction 都走 readLinkTarget；真实目录返回 null
+      if (readLinkTarget(fullPath) !== null) {
         // 死链接：目标不存在
         if (!existsSync(fullPath)) {
-          unlinkSync(fullPath)
+          removeDirLink(fullPath)
           removed.push(entry)
         }
       }
@@ -88,44 +90,41 @@ function syncToTarget(
     const sourcePath = path.join(source, skill)
     const targetPath = path.join(targetDir, skill)
 
-    if (existsSync(targetPath)) {
-      try {
+    try {
+      // 已是正确的链接（软链接或 junction）就跳过；指向别处则删掉重建。
+      if (sameDirLink(targetPath, sourcePath)) {
+        skipped.push(skill)
+        continue
+      }
+      if (readLinkTarget(targetPath) !== null) {
+        removeDirLink(targetPath)
+        createDirLink(sourcePath, targetPath)
+        created.push(skill)
+        continue
+      }
+      if (existsSync(targetPath)) {
         const stat = lstatSync(targetPath)
-        if (stat.isSymbolicLink()) {
-          const linkTarget = readlinkSync(targetPath)
-          if (linkTarget === sourcePath) {
-            // 已是正确软链接
-            skipped.push(skill)
-            continue
-          }
-          // 错误软链接，删除重建
-          unlinkSync(targetPath)
-          symlinkSync(sourcePath, targetPath, 'dir')
-          created.push(skill)
-          continue
-        }
         if (stat.isDirectory()) {
-          // 真实目录，备份后创建软链接
+          // 真实目录，备份后创建链接
           const backupPath = `${targetPath}.bak`
           renameSync(targetPath, backupPath)
           backedUp.push(skill)
-          symlinkSync(sourcePath, targetPath, 'dir')
+          createDirLink(sourcePath, targetPath)
           created.push(skill)
           continue
         }
-        // 文件或其他类型，删除后创建软链接
-        unlinkSync(targetPath)
-        symlinkSync(sourcePath, targetPath, 'dir')
+        // 文件或其他类型，删除后创建链接
+        removeDirLink(targetPath)
+        createDirLink(sourcePath, targetPath)
         created.push(skill)
+        continue
       }
-      catch (err) {
-        p.log.warn(c.yellow(`处理 ${skill} 时出错: ${String(err)}，跳过`))
-      }
-    }
-    else {
-      // 不存在，直接创建软链接
-      symlinkSync(sourcePath, targetPath, 'dir')
+      // 不存在，直接创建链接
+      createDirLink(sourcePath, targetPath)
       created.push(skill)
+    }
+    catch (err) {
+      p.log.warn(c.yellow(`处理 ${skill} 时出错: ${String(err)}，跳过`))
     }
   }
 
@@ -147,14 +146,16 @@ function unsyncFromTarget(source: string, targetDir: string): string[] {
   for (const entry of entries) {
     const fullPath = path.join(targetDir, entry)
     try {
-      const stat = lstatSync(fullPath)
-      if (stat.isSymbolicLink()) {
-        const linkTarget = readlinkSync(fullPath)
-        // 检查链接是否指向源目录下的内容
-        if (linkTarget.startsWith(source)) {
-          unlinkSync(fullPath)
-          removed.push(entry)
-        }
+      const linkTarget = readLinkTarget(fullPath)
+      if (linkTarget === null)
+        continue
+
+      // 检查链接是否指向源目录下的内容（解析成绝对路径再比，junction 与相对链接都能覆盖）
+      const resolved = path.resolve(linkTarget)
+      const root = path.resolve(source)
+      if (resolved === root || resolved.startsWith(root + path.sep)) {
+        removeDirLink(fullPath)
+        removed.push(entry)
       }
     }
     catch {
