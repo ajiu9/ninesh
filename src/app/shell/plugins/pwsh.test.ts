@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { after, before, describe, it } from 'node:test'
@@ -7,8 +7,11 @@ import {
   buildProfileBlock,
   countMarkers,
   hasUnbalancedBlock,
+  initPwsh,
   installPwshIntegration,
   PROFILE_MARKER,
+  resolvePwshProfile,
+  resolvePwshProfiles,
   stripProfileBlock,
 } from './pwsh'
 
@@ -125,5 +128,80 @@ describe('stripProfileBlock', () => {
     assert.ok(!stripped.includes(PROFILE_MARKER))
     assert.ok(stripped.includes('# top'))
     assert.ok(stripped.includes('# bottom'))
+  })
+})
+
+describe('resolvePwshProfiles', () => {
+  const PS51 = 'C:\\Users\\me\\Documents\\WindowsPowerShell\\Microsoft.PowerShell_profile.ps1'
+  const PS7 = 'C:\\Users\\me\\Documents\\PowerShell\\Microsoft.PowerShell_profile.ps1'
+
+  it('reports both Windows PowerShell and PowerShell 7', () => {
+    const profiles = resolvePwshProfiles(shell => (shell === 'pwsh' ? PS7 : PS51))
+
+    assert.deepEqual(profiles, [
+      { shell: 'pwsh', profilePath: PS7 },
+      { shell: 'powershell', profilePath: PS51 },
+    ])
+  })
+
+  it('skips a shell that is not installed', () => {
+    const profiles = resolvePwshProfiles((shell) => {
+      if (shell === 'pwsh')
+        throw new Error('not found')
+      return PS51
+    })
+
+    assert.deepEqual(profiles, [{ shell: 'powershell', profilePath: PS51 }])
+  })
+
+  it('installs once when both shells share the same profile file', () => {
+    const profiles = resolvePwshProfiles(() => PS51)
+
+    assert.deepEqual(profiles, [{ shell: 'pwsh', profilePath: PS51 }])
+  })
+
+  it('ignores an empty answer', () => {
+    assert.deepEqual(resolvePwshProfiles(() => '  \r\n'), [])
+  })
+
+  it('returns null from the single-profile helper when nothing answers', () => {
+    assert.equal(resolvePwshProfile(() => {
+      throw new Error('nope')
+    }), null)
+  })
+})
+
+describe('initPwsh', () => {
+  it('writes the block into every resolved profile', async () => {
+    const root = mkdtempSync(path.join(tmpdir(), 'ninesh-pwsh-multi-'))
+    const script = path.join(root, 'ninesh.ps1')
+    const ps51 = path.join(root, 'Documents', 'WindowsPowerShell', 'profile.ps1')
+    const ps7 = path.join(root, 'Documents', 'PowerShell', 'profile.ps1')
+
+    writeFileSync(script, `# ninesh powershell plugin
+`)
+
+    try {
+      const ok = await initPwsh(script, [
+        { shell: 'pwsh', profilePath: ps7 },
+        { shell: 'powershell', profilePath: ps51 },
+      ])
+
+      assert.equal(ok, true)
+
+      for (const file of [ps51, ps7]) {
+        assert.equal(existsSync(file), true)
+        assert.equal(countMarkers(readFileSync(file, 'utf-8')), 2)
+      }
+    }
+    finally {
+      rmSync(root, { recursive: true, force: true })
+    }
+  })
+
+  it('reports failure when the plugin script is missing', async () => {
+    const ok = await initPwsh(path.join(tmpdir(), 'ninesh-does-not-exist.ps1'), [])
+
+    assert.equal(ok, false)
   })
 })
