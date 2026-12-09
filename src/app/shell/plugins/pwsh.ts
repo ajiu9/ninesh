@@ -20,31 +20,52 @@ export interface PwshProfile {
 const SHELL_CANDIDATES = ['pwsh', 'powershell']
 
 /**
+ * Ask one shell for `$PROFILE`. Throws when the shell is not installed.
+ */
+function askProfile(shell: string): string {
+  const output = execFileSync(
+    shell,
+    ['-NoProfile', '-NonInteractive', '-Command', '$PROFILE'],
+    { encoding: 'utf-8', timeout: 15_000, windowsHide: true },
+  )
+
+  return output.split(/\r?\n/).map(line => line.trim()).find(Boolean) ?? ''
+}
+
+/**
  * Ask PowerShell itself for `$PROFILE`.
  *
  * Computing it in Node is unreliable: Documents may be redirected to OneDrive,
  * and PowerShell 5.1 and 7+ use different profile directories
  * (`WindowsPowerShell` vs `PowerShell`).
+ *
+ * Both flavours are reported: a machine with `pwsh` and `powershell` installed
+ * has two profiles, and a user who opens either one expects `j` to work (#23).
+ *
+ * `run` is injectable so the discovery rules can be tested without PowerShell.
  */
-export function resolvePwshProfile(): PwshProfile | null {
+export function resolvePwshProfiles(run: (shell: string) => string = askProfile): PwshProfile[] {
+  const profiles: PwshProfile[] = []
+
   for (const shell of SHELL_CANDIDATES) {
     try {
-      const output = execFileSync(
-        shell,
-        ['-NoProfile', '-NonInteractive', '-Command', '$PROFILE'],
-        { encoding: 'utf-8', timeout: 15_000, windowsHide: true },
-      )
-      const profilePath = output.split(/\r?\n/).map(line => line.trim()).find(Boolean)
+      const profilePath = run(shell)?.trim()
 
-      if (profilePath)
-        return { shell, profilePath }
+      // PS 5.1 and 7 can be configured with the same profile file; install once.
+      if (profilePath && !profiles.some(profile => profile.profilePath === profilePath))
+        profiles.push({ shell, profilePath })
     }
     catch {
       // shell not installed, try the next candidate
     }
   }
 
-  return null
+  return profiles
+}
+
+/** First resolvable profile, kept for callers that only need one. */
+export function resolvePwshProfile(run?: (shell: string) => string): PwshProfile | null {
+  return resolvePwshProfiles(run)[0] ?? null
 }
 
 /**
@@ -127,36 +148,44 @@ export function installPwshIntegration(profilePath: string, scriptPath: string):
 /**
  * `ninesh init --pwsh`: locate PowerShell, install the block, report back.
  */
-export async function initPwsh(scriptPath: string): Promise<boolean> {
+export async function initPwsh(
+  scriptPath: string,
+  profiles: PwshProfile[] = resolvePwshProfiles(),
+): Promise<boolean> {
   if (!existsSync(scriptPath)) {
     p.log.warn(c.yellow(`PowerShell plugin script is missing: ${scriptPath}`))
     p.log.info(c.dim('Run `pnpm build` first (a published install already ships it).'))
     return false
   }
 
-  const profile = resolvePwshProfile()
-
-  if (!profile) {
+  if (profiles.length === 0) {
     p.log.warn(c.yellow('PowerShell not found (tried pwsh and powershell).'))
     p.log.info(c.dim(`Add this line to your $PROFILE manually:\n  . '${scriptPath}'`))
     return false
   }
 
-  try {
-    const result = installPwshIntegration(profile.profilePath, scriptPath)
+  let installed = false
 
-    if (result === 'unbalanced-block') {
-      p.log.error(c.red(`${profile.profilePath} contains an unfinished ninesh block.`))
-      p.log.info(c.dim(`The marker line "${PROFILE_MARKER}" must appear exactly twice — remove the stray one and re-run.`))
-      return false
+  for (const profile of profiles) {
+    try {
+      const result = installPwshIntegration(profile.profilePath, scriptPath)
+
+      if (result === 'unbalanced-block') {
+        p.log.error(c.red(`${profile.profilePath} contains an unfinished ninesh block.`))
+        p.log.info(c.dim(`The marker line "${PROFILE_MARKER}" must appear exactly twice 鈥?remove the stray one and re-run.`))
+        continue
+      }
+
+      p.log.success(c.green(`Added ninesh PowerShell integration to ${profile.profilePath}`))
+      installed = true
     }
+    catch (error) {
+      p.log.error(c.red(`Failed to update ${profile.profilePath}: ${String(error)}`))
+    }
+  }
 
-    p.log.success(c.green(`Added ninesh PowerShell integration to ${profile.profilePath}`))
+  if (installed)
     p.log.info(c.dim('Open a new PowerShell window (or run `. $PROFILE`) to activate j / na / n.'))
-    return true
-  }
-  catch (error) {
-    p.log.error(c.red(`Failed to update ${profile.profilePath}: ${String(error)}`))
-    return false
-  }
+
+  return installed
 }

@@ -36,40 +36,94 @@ export async function run(args: ArgumentsCamelCase) {
   // and leaves a broken `source` line in the user's rc file.
   const zshDir = stabilizeInstallPath(path.resolve(__dirname, 'plugins/zsh'))
   const bashDir = stabilizeInstallPath(path.resolve(__dirname, 'plugins/bash'))
+  const pwshScriptPath = stabilizeInstallPath(path.resolve(__dirname, 'plugins/pwsh/ninesh.ps1'))
+
+  // Windows has no .zshrc / .bashrc, and `$SHELL` is unset there, so the old
+  // default silently wrote a `~/.bashrc` no Windows shell reads (#22). The only
+  // shell ninesh can configure on win32 is PowerShell, whose block already
+  // provides n / na / no and j / jd / jp (#23).
+  const isWindows = process.platform === 'win32'
+  const usePwsh = isWindows && !args.bash && !args.zsh
+
+  let pwshInstalled: boolean | null = null
+  async function ensurePwsh(): Promise<boolean> {
+    if (pwshInstalled === null)
+      pwshInstalled = await initPwsh(pwshScriptPath)
+    return pwshInstalled
+  }
+
+  const requested = [args.bash, args.zsh, args.ninesh, args.jump, args.pwsh, args.starship, args.omz]
+    .some(Boolean)
+
+  if (!requested) {
+    // Every flag is opt-in, so a bare `ninesh init` used to print nothing but
+    // "Done!". Say what the options are instead.
+    p.log.warn(c.yellow('Nothing to do - pick at least one option:'))
+    for (const line of [
+      `--zsh       custom zsh plugins (source from ~/.zshrc)`,
+      `--bash      custom bash plugins (source from ~/.bashrc)`,
+      `--ninesh    n / na / no shortcuts`,
+      `--jump      j / jd / jp directory jumping`,
+      `--pwsh      PowerShell $PROFILE integration`,
+      `--starship  starship prompt (zsh)`,
+      `--omz       oh-my-zsh plugins (zsh)`,
+    ])
+      console.log(`  ${line}`)
+
+    if (isWindows)
+      p.log.info(`On Windows the useful one is ${c.cyan('ninesh init --pwsh')}.`)
+    return
+  }
+
+  let failed = false
 
   if (args.bash)
-    await execCommand('custom bash', `source ${bashDir}/index.sh`, bashrcPath)
+    failed = !(await execCommand('custom bash', `source ${bashDir}/index.sh`, bashrcPath)) || failed
 
   if (args.zsh)
-    await execCommand('custom zsh', `source ${zshDir}/index.zsh`, zshrcPath)
+    failed = !(await execCommand('custom zsh', `source ${zshDir}/index.zsh`, zshrcPath)) || failed
 
   if (args.ninesh) {
-    const targetPath = args.bash ? bashrcPath : (args.zsh ? zshrcPath : getDefaultRcPath())
-    await execCommand('custom ninesh',
-      `alias n="ninesh"
+    if (usePwsh)
+      failed = !(await ensurePwsh()) || failed
+
+    else {
+      const targetPath = args.bash ? bashrcPath : (args.zsh ? zshrcPath : getDefaultRcPath())
+      failed = !(await execCommand('custom ninesh',
+        `alias n="ninesh"
 alias na="ninesh add"
 alias no="ninesh obsidian"
 alias ni="ninesh init"`,
-      targetPath,
-    )
+        targetPath,
+      )) || failed
+    }
   }
 
   if (args.jump) {
-    const targetPath = args.bash ? bashrcPath : (args.zsh ? zshrcPath : getDefaultRcPath())
-    const defaultShell = args.bash ? 'bash' : (args.zsh ? 'zsh' : getDefaultShell())
-    if (defaultShell === 'zsh')
-      await execCommand('jump zsh', `source ${zshDir}/plugins/jump.zsh`, targetPath)
-    else
-      await execCommand('jump bash', `source ${bashDir}/jump.sh`, targetPath)
+    if (usePwsh)
+      failed = !(await ensurePwsh()) || failed
+
+    else {
+      const targetPath = args.bash ? bashrcPath : (args.zsh ? zshrcPath : getDefaultRcPath())
+      const defaultShell = args.bash ? 'bash' : (args.zsh ? 'zsh' : getDefaultShell())
+      if (defaultShell === 'zsh')
+        failed = !(await execCommand('jump zsh', `source ${zshDir}/plugins/jump.zsh`, targetPath)) || failed
+      else
+        failed = !(await execCommand('jump bash', `source ${bashDir}/jump.sh`, targetPath)) || failed
+    }
   }
 
   // PowerShell keeps its own $PROFILE and has no equivalent of
   // .zshrc / .bashrc, so it is handled by its own installer.
   if (args.pwsh)
-    await initPwsh(stabilizeInstallPath(path.resolve(__dirname, 'plugins/pwsh/ninesh.ps1')))
+    failed = !(await ensurePwsh()) || failed
 
-  if (args.starship)
-    await execCommand('starship', `eval "$(starship init zsh)"`, zshrcPath)
+  if (args.starship) {
+    if (isWindows && !args.zsh)
+      p.log.warn(c.yellow('--starship writes a zsh config; skipped on Windows (use --zsh with Git Bash if you really want it).'))
+    else
+      failed = !(await execCommand('starship', `eval "$(starship init zsh)"`, zshrcPath)) || failed
+  }
 
   if (args.omz) {
     const plugins = {
@@ -78,10 +132,13 @@ alias ni="ninesh init"`,
       'fast-syntax-highlighting': 'https://github.com/zdharma-continuum/fast-syntax-highlighting.git',
     }
     for (const plugin of Object.entries(plugins) as [string, string][])
-      await runOmz(plugin)
+      failed = !(await runOmz(plugin)) || failed
   }
 
-  async function runOmz(plugin: [string, string]) {
+  if (failed)
+    process.exitCode = 1
+
+  async function runOmz(plugin: [string, string]): Promise<boolean> {
     const [pluginName, pluginUrl] = plugin
     const ZSH_CUSTOM = process.env.ZSH_CUSTOM
     const defaultPath = path.join(_homeDir, '.oh-my-zsh/custom/plugins')
@@ -94,7 +151,7 @@ alias ni="ninesh init"`,
       }
       catch (err) {
         console.error('Error cleaning directory:', err)
-        p.log.error(c.red(`✘ Directory cleaned: ${pluginPath}`))
+        p.log.error(c.red(`鉁?Directory cleaned: ${pluginPath}`))
         process.exit(1)
       }
     }
@@ -105,21 +162,28 @@ alias ni="ninesh init"`,
       p.log.success(c.green(`Cloned ${pluginName} to: ${pluginPath}`))
     }
     catch (err) {
-      p.log.error(c.red(`✘ ${String(err)}`))
+      p.log.error(c.red(`鉁?${String(err)}`))
       process.exit(1)
     }
 
-    await execCommand(pluginName, `source ${pluginPath}/${pluginName}.plugin.zsh`, zshrcPath)
+    return execCommand(pluginName, `source ${pluginPath}/${pluginName}.plugin.zsh`, zshrcPath)
   }
 
-  async function execCommand(name: string, command: string, targetPath: string) {
+  async function execCommand(name: string, command: string, targetPath: string): Promise<boolean> {
     await removeStringBlock(name, targetPath)
-    await pushStringToTargetAndLog(generateBlock(name, command), targetPath)
+    return pushStringToTargetAndLog(generateBlock(name, command), targetPath)
   }
 
-  async function pushStringToTargetAndLog(cmdStr: string, targetPath: string) {
-    await pushStringToTarget(cmdStr, targetPath)
+  async function pushStringToTargetAndLog(cmdStr: string, targetPath: string): Promise<boolean> {
+    // The append can fail (read-only home, restricted profile); reporting
+    // success anyway hid the problem and told the user the config was installed.
+    if (!(await pushStringToTarget(cmdStr, targetPath))) {
+      p.log.error(c.red(`Failed to update ${targetPath}`))
+      return false
+    }
+
     p.log.success(c.green(`Added ${cmdStr} to ${targetPath}`))
+    return true
   }
 
   function marker(name: string) {
