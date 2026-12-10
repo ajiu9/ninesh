@@ -186,6 +186,10 @@ async function installShell(target?: string) {
   else if (isWindows) {
     if (target === 'pwsh')
       console.log(`  winget install --id Microsoft.PowerShell --source winget`)
+    else if (target === 'zsh' || target === 'fish')
+      // There is no `zsh` / `fish` package in winget; suggesting one sent the
+      // user to a command that cannot work (#39).
+      console.log(`  ${target} 不是原生 Windows shell：请用 MSYS2 / Cygwin，或在 WSL 里安装`)
     else
       console.log(`  winget install ${target}`)
   }

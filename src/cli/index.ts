@@ -122,12 +122,12 @@ For more information on a specific command, run:
       })
       .option('ninesh', {
         alias: 'n',
-        describe: 'Add common ninesh plugins to ~/.zshrc',
+        describe: 'Add common ninesh plugins (PowerShell $PROFILE on Windows)',
         type: 'boolean',
       })
       .option('jump', {
         alias: 'j',
-        describe: 'Add autojump-style directory jumping (j command)',
+        describe: 'Add autojump-style directory jumping (PowerShell on Windows)',
         type: 'boolean',
       })
       .option('pwsh', {
@@ -318,6 +318,8 @@ function handleError(error: unknown, context = 'Command failed') {
   // Every command funnels through here, so the banner has to name the command
   // that failed instead of always claiming a clone went wrong (#24).
   p.log.error(c.inverse(c.red(` ${context} `)))
-  p.log.error(c.red(`✘ ${String(error)}`))
+  // `String(error)` prefixes the constructor name (`ExecaError: ...`), which
+  // means nothing to a user; the message is what they need (#34).
+  p.log.error(c.red(`✘ ${error instanceof Error ? error.message : String(error)}`))
   process.exit(1)
 }

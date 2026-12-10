@@ -10,6 +10,7 @@ import { parseGitUrl } from 'comuse-shared'
 import { execa } from 'execa'
 import c from 'picocolors'
 import { rootPath, uPath } from '../../constants'
+import { stripBom } from '../../utils'
 import { buildGitEnv } from './gitEnv'
 import { resolveBaseDirs } from './resolve'
 
@@ -32,11 +33,14 @@ const defaults: BasicConfigJson = {
 }
 export function run(args: ArgumentsCamelCase) {
   const { path, base } = args
-  init(path as string, base as string | undefined)
+  // Returning the promise is what lets the CLI's `await` see a rejected clone
+  // and route it through `handleError()`. Without it the rejection was
+  // unhandled and Node printed the raw ExecaError stack (#34).
+  return init(path as string, base as string | undefined)
 }
 
 async function init(pathArg: string, baseDir?: string) {
-  const config = await loadConfig()
+  const config = await loadConfig(baseDir)
   const repo = normalizeRepo(pathArg)
   // https://github.com/ajiu9/ninesh.git
   // => $BASE/github.com/ajiu9/ninesh
@@ -108,14 +112,28 @@ async function init(pathArg: string, baseDir?: string) {
   }
 }
 
-async function loadConfig(): Promise<BasicConfigJson> {
+async function loadConfig(baseDir?: string): Promise<BasicConfigJson> {
   if (!existsSync(rootPath)) await mkdir(rootPath, { recursive: true })
   let config
   if (existsSync(configPath)) {
     config = await readFile(configPath, 'utf8')
-    config = resolveConfig(JSON.parse(config), defaults)
+    config = resolveConfig(JSON.parse(stripBom(config)), defaults)
     if (config.base) return config
   }
+
+  // `--base` exists so `add` can run unattended. Asking for the base directory
+  // anyway made the flag useless on a machine without a config file (#33).
+  if (baseDir) {
+    config = resolveConfig({ base: [baseDir] }, defaults)
+    await writeFile(configPath, JSON.stringify(config, null, 2))
+    return config
+  }
+
+  // @clack/prompts needs a terminal: piping stdin (CI, ssh command,
+  // Start-Process) raised an internal ERR_TTY_INIT_FAILED stack (#33).
+  if (!process.stdout.isTTY)
+    throw new Error(`No config at ${configPath} and no terminal to ask for a base directory; pass --base <dir>`)
+
   const result = await p.group({
     base: () => p.text({
       message: 'Set base directory:',

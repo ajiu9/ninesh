@@ -1,4 +1,6 @@
 import { execFileSync } from 'node:child_process'
+import { homedir } from 'node:os'
+import path from 'node:path'
 
 export type WindowsShellName = 'pwsh' | 'powershell'
 
@@ -34,7 +36,7 @@ function firstLine(output: string): string {
  *
  * `run` is injectable so the parsing rules can be tested without PowerShell.
  */
-export function probeWindowsShells(run: ProbeRunner = runProcess): WindowsShellProbe[] {
+export function probeWindowsShells(run: ProbeRunner = runProcess, home: string = homedir()): WindowsShellProbe[] {
   const found: WindowsShellProbe[] = []
 
   for (const name of CANDIDATES) {
@@ -50,10 +52,15 @@ export function probeWindowsShells(run: ProbeRunner = runProcess): WindowsShellP
       continue
     }
 
-    // A shell that cannot name its profile cannot be configured; report nothing
-    // rather than a half-filled entry.
-    if (!version || !configPath)
+    // A shell that cannot name its profile is still installed and usable:
+    // `$PROFILE` comes back empty when the profile's `Documents` directory
+    // does not exist yet (fresh profile, redirected folder, SYSTEM account).
+    // Dropping the shell there made `shell info` print `unknown` and listed no
+    // shells at all, with nothing to explain why (#37).
+    if (!version)
       continue
+
+    configPath ||= defaultProfilePath(name, home)
 
     let path = ''
     try {
@@ -67,4 +74,11 @@ export function probeWindowsShells(run: ProbeRunner = runProcess): WindowsShellP
   }
 
   return found
+}
+
+/** `$PROFILE` the shell would use once `Documents` exists. */
+export function defaultProfilePath(name: WindowsShellName, home: string = homedir()): string {
+  const dir = name === 'pwsh' ? 'PowerShell' : 'WindowsPowerShell'
+
+  return path.win32.join(home, 'Documents', dir, 'Microsoft.PowerShell_profile.ps1')
 }

@@ -38,6 +38,12 @@ export async function run(args: ArgumentsCamelCase) {
   const bashDir = stabilizeInstallPath(path.resolve(__dirname, 'plugins/bash'))
   const pwshScriptPath = stabilizeInstallPath(path.resolve(__dirname, 'plugins/pwsh/ninesh.ps1'))
 
+  // `--zsh` / `--bash` write a `source` line into a file that only a POSIX shell
+  // reads. On Windows that is Git Bash / MSYS, where `E:\Code\...` is not a
+  // valid path (`/e/Code/...` is) (#39).
+  const zshSourceDir = toPosixSourcePath(zshDir)
+  const bashSourceDir = toPosixSourcePath(bashDir)
+
   // Windows has no .zshrc / .bashrc, and `$SHELL` is unset there, so the old
   // default silently wrote a `~/.bashrc` no Windows shell reads (#22). The only
   // shell ninesh can configure on win32 is PowerShell, whose block already
@@ -78,10 +84,10 @@ export async function run(args: ArgumentsCamelCase) {
   let failed = false
 
   if (args.bash)
-    failed = !(await execCommand('custom bash', `source ${bashDir}/index.sh`, bashrcPath)) || failed
+    failed = !(await execCommand('custom bash', `source ${bashSourceDir}/index.sh`, bashrcPath)) || failed
 
   if (args.zsh)
-    failed = !(await execCommand('custom zsh', `source ${zshDir}/index.zsh`, zshrcPath)) || failed
+    failed = !(await execCommand('custom zsh', `source ${zshSourceDir}/index.zsh`, zshrcPath)) || failed
 
   if (args.ninesh) {
     if (usePwsh)
@@ -107,9 +113,9 @@ alias ni="ninesh init"`,
       const targetPath = args.bash ? bashrcPath : (args.zsh ? zshrcPath : getDefaultRcPath())
       const defaultShell = args.bash ? 'bash' : (args.zsh ? 'zsh' : getDefaultShell())
       if (defaultShell === 'zsh')
-        failed = !(await execCommand('jump zsh', `source ${zshDir}/plugins/jump.zsh`, targetPath)) || failed
+        failed = !(await execCommand('jump zsh', `source ${zshSourceDir}/plugins/jump.zsh`, targetPath)) || failed
       else
-        failed = !(await execCommand('jump bash', `source ${bashDir}/jump.sh`, targetPath)) || failed
+        failed = !(await execCommand('jump bash', `source ${bashSourceDir}/jump.sh`, targetPath)) || failed
     }
   }
 
@@ -213,4 +219,19 @@ alias ni="ninesh init"`,
       console.error(err)
     }
   }
+}
+
+/**
+ * Spelling of an absolute path for a line a POSIX shell will read.
+ *
+ * `/c/...` (MSYS) instead of `C:\...`, so the `source` lines written on Windows
+ * actually work in Git Bash. On POSIX the path is returned untouched.
+ */
+export function toPosixSourcePath(p: string, platform: NodeJS.Platform = process.platform): string {
+  if (platform !== 'win32')
+    return p
+
+  return p
+    .replace(/\\/g, '/')
+    .replace(/^([A-Za-z]):/, (_, drive: string) => `/${drive.toLowerCase()}`)
 }

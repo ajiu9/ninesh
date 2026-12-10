@@ -327,8 +327,14 @@ export async function run(options: UpdateOptions = {}): Promise<void> {
 
   p.log.info(`Current version: ${c.green(`v${currentVersion}`)}`)
 
-  const s = p.spinner()
-  s.start('Checking for updates...')
+  // clack's spinner repaints with ANSI escapes even when stdout is a pipe, so
+  // captured runs (CI, `Start-Process` redirects, logging wrappers) were full
+  // of `[?25l` / `[999D[J` garbage (#38). Without a TTY, log plainly instead.
+  const spinner = process.stdout.isTTY ? p.spinner() : null
+  const startStep = (message: string) => (spinner ? spinner.start(message) : p.log.info(message))
+  const stopStep = (message: string) => (spinner ? spinner.stop(message) : p.log.info(message))
+
+  startStep('Checking for updates...')
 
   let latestVersion: string
   let registry: string
@@ -339,12 +345,12 @@ export async function run(options: UpdateOptions = {}): Promise<void> {
     registry = latest.registry
   }
   catch (error) {
-    s.stop('Failed to check for updates')
+    stopStep('Failed to check for updates')
     p.log.error(c.red(`Failed to check for updates: ${String(error)}`))
     throw error
   }
 
-  s.stop(`Latest version: ${c.cyan(`v${latestVersion}`)}`)
+  stopStep(`Latest version: ${c.cyan(`v${latestVersion}`)}`)
 
   // Compare versions
   if (semver.lte(latestVersion, currentVersion)) {

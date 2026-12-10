@@ -63,12 +63,15 @@ export function sameDirLink(linkPath: string, source: string): boolean {
   return target !== null && path.resolve(target) === path.resolve(source)
 }
 
-function createJunction(source: string, target: string): void {
-  // `mklink` is a cmd.exe builtin: /d skips the AutoRun commands, /s strips the
-  // outer quotes so a path containing spaces stays one argument.
+export function createJunction(source: string, target: string): void {
+  // `mklink` is a cmd.exe builtin, so it has to be handed to `cmd /c`. The
+  // arguments are passed separately on purpose: `/s /c "<whole command>"`
+  // makes cmd.exe strip the outer quotes, and the mangled line is rejected
+  // with "The filename, directory name, or volume label syntax is incorrect."
+  // for paths with and without spaces alike (#31).
   const result = spawnSync(
     'cmd.exe',
-    ['/d', '/s', '/c', `mklink /J "${path.resolve(target)}" "${path.resolve(source)}"`],
+    ['/d', '/c', 'mklink', '/J', path.resolve(target), path.resolve(source)],
     { encoding: 'utf8', windowsHide: true },
   )
 

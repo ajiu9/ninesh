@@ -342,7 +342,19 @@ async function runStart(): Promise<void> {
   })
 
   const server = http.createServer((req, res) => {
+    // `github-webhook-handler` answers invalid requests itself (bad signature,
+    // missing `X-GitHub-Delivery`) and only then calls the fallback below.
+    // Writing the 404 on top of that response emitted
+    // ERR_STREAM_WRITE_AFTER_END, which no one listened for, so a single
+    // unsigned POST took the whole service down (#30).
+    res.on('error', (error: Error) => {
+      p.log.error(c.red(`响应失败: ${error.message}`))
+    })
+
     handler(req, res, () => {
+      if (res.writableEnded || res.headersSent)
+        return
+
       res.statusCode = 404
       res.end('No such location')
     })

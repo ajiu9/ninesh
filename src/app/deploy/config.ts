@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { rootPath } from '../../constants'
+import { stripBom } from '../../utils'
 
 export const deployConfigPath = path.join(rootPath, 'deploy.json')
 
@@ -40,13 +41,23 @@ export async function loadDeployConfig(): Promise<DeployConfig> {
   if (!existsSync(deployConfigPath))
     return { ...defaultDeployConfig }
 
-  const content = await readFile(deployConfigPath, 'utf8')
-  const config = JSON.parse(content) as Partial<DeployConfig>
+  const config = parseDeployConfig(await readFile(deployConfigPath, 'utf8'))
 
   return {
     server: { ...defaultServerConfig, ...config.server },
     projects: config.projects || [],
   }
+}
+
+/**
+ * Parse `deploy.json`.
+ *
+ * Windows PowerShell 5.1 and Notepad save UTF-8 with a BOM, and `JSON.parse()`
+ * rejects the leading U+FEFF - a hand-edited config then failed with
+ * `Unexpected token '<BOM>'` instead of starting the server (#39).
+ */
+export function parseDeployConfig(content: string): Partial<DeployConfig> {
+  return JSON.parse(stripBom(content)) as Partial<DeployConfig>
 }
 
 export async function saveDeployConfig(config: DeployConfig): Promise<void> {
