@@ -13,18 +13,20 @@ const DECAY_FACTOR = 0.9
  * These are typically toolchain binary directories, not user work directories.
  */
 const EXCLUDED_PATTERNS = [
-  // Version managers
-  /[/\\]\.nvm[/\\]/, // Node Version Manager
-  /[/\\]\.pyenv[/\\]/, // Python Version Manager
-  /[/\\]\.rbenv[/\\]/, // Ruby Version Manager
-  /[/\\]\.sdkman[/\\]/, // SDK Manager
-  /[/\\]\.cargo[/\\]bin[/\\]/, // Rust Cargo bin
-  /[/\\]\.goenv[/\\]/, // Go Version Manager
-  /[/\\]\.jenv[/\\]/, // Java Version Manager
+  // Version managers: the directory itself and everything below it. The
+  // trailing `([/\\]|$)` matters - a bare `[/\\]` requires a separator *after*
+  // the name, so the root directory (`~/.nvm`) never matched (#36).
+  /[/\\]\.nvm([/\\]|$)/, // Node Version Manager
+  /[/\\]\.pyenv([/\\]|$)/, // Python Version Manager
+  /[/\\]\.rbenv([/\\]|$)/, // Ruby Version Manager
+  /[/\\]\.sdkman([/\\]|$)/, // SDK Manager
+  /[/\\]\.cargo[/\\]bin([/\\]|$)/, // Rust Cargo bin
+  /[/\\]\.goenv([/\\]|$)/, // Go Version Manager
+  /[/\\]\.jenv([/\\]|$)/, // Java Version Manager
 
   // Binary directories (usually not user's working directories)
-  /[/\\]bin[/\\]$/, // Any path ending with /bin/
-  /[/\\]sbin[/\\]$/, // System binary directories
+  /[/\\]bin$/, // Any path ending with /bin
+  /[/\\]sbin$/, // System binary directories
 
   // System paths
   /^[/\\]usr[/\\]local[/\\]bin$/,
@@ -39,7 +41,7 @@ const EXCLUDED_PATTERNS = [
 /**
  * Check if a path should be excluded from the jump database.
  */
-function shouldExclude(dirPath: string): boolean {
+export function shouldExclude(dirPath: string): boolean {
   return EXCLUDED_PATTERNS.some(pattern => pattern.test(dirPath))
 }
 

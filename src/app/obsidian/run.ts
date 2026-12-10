@@ -59,10 +59,19 @@ export async function run(argsOptions: ArgumentsCamelCase) {
   else {
     let templateData = ''
     const templatePath = config[target]?.template
-    if (templatePath)
-      templateData = (await readFile(templatePath, 'utf8')) as string
+    if (templatePath) {
+      // The shipped default config points at a vault layout that most machines
+      // do not have; failing with ENOENT on the first `-d`/`-w` made those two
+      // modes unusable out of the box (#32). An absent template means an empty
+      // note, not a broken command.
+      if (existsSync(templatePath))
+        templateData = (await readFile(templatePath, 'utf8')) as string
 
-    targetTemplateData = getTargetTemplateData(templateData)
+      else
+        p.log.warn(c.yellow(`Template not found: ${templatePath} - generating an empty note`))
+    }
+
+    targetTemplateData = getTargetTemplateData(templateData, currentTime)
   }
 
   // The target directory may not exist yet (first run, fresh vault): create it
@@ -72,16 +81,18 @@ export async function run(argsOptions: ArgumentsCamelCase) {
   await writeFile(filePath, targetTemplateData)
 
   console.log('Generate file path:', filePath)
+}
 
-  function getTargetTemplateData(data: string): string {
-    if (target === 'weekly') {
-      const time = new Date(now)
-      time.setDate(time.getDate() + 7)
-      const { week } = formatDate(time)
-      data = data.replace(/\{week\}/g, String(week))
-    }
-    return data
-  }
+/**
+ * Fill the `{week}` placeholder of a weekly template.
+ *
+ * The date shift for `--next` already happened when `currentTime` was built, so
+ * this must not move the date again: doing that wrote `2026-W-50.md` with
+ * `week: 2026-W-51` inside, i.e. the file name and its content disagreed for
+ * every weekly note (#35).
+ */
+export function getTargetTemplateData(data: string, time: CurrentTimeType): string {
+  return data.replace(/\{week\}/g, String(time.week))
 }
 
 async function loadConfig() {

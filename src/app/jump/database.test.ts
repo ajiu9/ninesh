@@ -3,7 +3,7 @@ import assert from 'node:assert/strict'
 import path from 'node:path'
 import process from 'node:process'
 import { describe, it } from 'node:test'
-import { migrateSeparators, toDbKey } from './database'
+import { migrateSeparators, shouldExclude, toDbKey } from './database'
 
 function makeDb(entries: Database['entries']): Database {
   return { entries }
@@ -18,6 +18,28 @@ describe('toDbKey', () => {
       : path.resolve('some/dir')
 
     assert.equal(toDbKey('some/dir'), expected)
+  })
+})
+
+describe('shouldExclude', () => {
+  it('drops paths that end in bin or sbin', () => {
+    // These two patterns used to require a separator *after* the name, so they
+    // never matched and every `.../bin` ended up in the database (#36).
+    assert.equal(shouldExclude('E:/work/bin'), true)
+    assert.equal(shouldExclude('E:/work/sbin'), true)
+    assert.equal(shouldExclude('C:\\tools\\bin'), true)
+    assert.equal(shouldExclude('/usr/local/bin'), true)
+  })
+
+  it('keeps directories that merely contain "bin"', () => {
+    assert.equal(shouldExclude('E:/work/binary'), false)
+    assert.equal(shouldExclude('E:/work/nine-bin'), false)
+    assert.equal(shouldExclude('E:/work/bins'), false)
+  })
+
+  it('keeps filtering version-manager directories', () => {
+    assert.equal(shouldExclude('C:/Users/me/.nvm'), true)
+    assert.equal(shouldExclude('C:/Users/me/.local/bin'), true)
   })
 })
 

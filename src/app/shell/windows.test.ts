@@ -57,14 +57,32 @@ describe('probeWindowsShells', () => {
     assert.equal(probeWindowsShells(run).find(shell => shell.name === 'pwsh')?.configPath, PS7)
   })
 
-  it('skips a shell that cannot name its profile', () => {
+  it('falls back to the conventional profile when $PROFILE is empty', () => {
     const run = (file: string, args: string[]) => {
       if (file === 'where.exe') return 'C:\\pwsh.exe\n'
+      if (file === 'powershell') throw new Error('spawn powershell ENOENT')
       if (args.includes('$PROFILE')) return '\n'
       return '7.4.6\n'
     }
 
-    assert.deepEqual(probeWindowsShells(run), [])
+    const shells = probeWindowsShells(run, 'C:\\Users\\me')
+
+    assert.deepEqual(shells.map(shell => shell.name), ['pwsh'])
+    assert.equal(shells[0].configPath, PS7)
+  })
+
+  it('uses the WindowsPowerShell profile for 5.1 when $PROFILE is empty', () => {
+    const run = (file: string, args: string[]) => {
+      if (file === 'where.exe') return 'C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe\n'
+      if (file === 'pwsh') throw new Error('spawn pwsh ENOENT')
+      if (args.includes('$PROFILE')) return '\n'
+      return '5.1.20348.1\n'
+    }
+
+    const shells = probeWindowsShells(run, 'C:\\Users\\me')
+
+    assert.deepEqual(shells.map(shell => shell.name), ['powershell'])
+    assert.equal(shells[0].configPath, PS51)
   })
 
   it('falls back to the command name when where.exe is unavailable', () => {

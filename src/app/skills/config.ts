@@ -2,6 +2,7 @@ import { existsSync } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { homedir } from 'node:os'
 import path from 'node:path'
+import { stripBom } from '../../utils'
 
 export interface SkillsConfig {
   source: string
@@ -35,7 +36,9 @@ async function loadNineshConfig(): Promise<NineshConfig> {
 
   try {
     const content = await readFile(configPath, 'utf-8')
-    return JSON.parse(content)
+    // A BOM (PowerShell 5.1 / Notepad) made JSON.parse throw, and the catch
+    // below silently replaced the whole config with `{}` (#39).
+    return JSON.parse(stripBom(content))
   }
   catch {
     return {}
