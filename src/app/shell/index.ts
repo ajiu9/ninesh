@@ -2,6 +2,7 @@ import type { ArgumentsCamelCase } from 'yargs'
 import process from 'node:process'
 import * as p from '@clack/prompts'
 import c from 'picocolors'
+import { requireTty } from '../../utils'
 import { loadShellConfig, saveShellConfig } from './config'
 import { detectDefaultShell, listInstalledShells, type ShellType } from './detect'
 import { BASH_PLUGINS, installBashPlugin } from './plugins/bash'
@@ -94,6 +95,7 @@ async function listShells() {
  * 切换默认终端
  */
 async function switchShell(target?: string) {
+  requireTty('ninesh shell switch')
   if (!target) {
     const installed = listInstalledShells()
     const selected = await p.select({
@@ -138,6 +140,7 @@ async function switchShell(target?: string) {
  * 安装终端
  */
 async function installShell(target?: string) {
+  requireTty('ninesh shell install')
   if (!target && isWindows) {
     // fish / zsh do not exist as native Windows shells; offering them here was
     // the reason the list looked broken on win32.
@@ -199,6 +202,7 @@ async function installShell(target?: string) {
  * 配置当前终端
  */
 async function configureShell() {
+  requireTty('ninesh shell config')
   const shell = detectDefaultShell()
 
   if (isWindows) {

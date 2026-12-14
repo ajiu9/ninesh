@@ -143,8 +143,65 @@ function save(db: Database): void {
   const dir = path.dirname(DB_PATH)
   if (!fs.existsSync(dir))
     fs.mkdirSync(dir, { recursive: true })
+
   fs.writeFileSync(DB_TMP_PATH, JSON.stringify(db, null, 2), 'utf-8')
-  fs.renameSync(DB_TMP_PATH, DB_PATH)
+
+  // Windows can reject the rename while Defender/indexer holds the target open;
+  // retry briefly instead of losing the update (#49).
+  for (let attempt = 0; ; attempt++) {
+    try {
+      fs.renameSync(DB_TMP_PATH, DB_PATH)
+      return
+    }
+    catch (error) {
+      if (attempt >= 4)
+        throw error
+
+      sleep(25)
+    }
+  }
+}
+
+function sleep(ms: number): void {
+  Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, ms)
+}
+
+/**
+ * Serialise read-modify-write across processes.
+ *
+ * Every shell prompt may start its own `ninesh jump --add`, so concurrent writes
+ * are the normal case, not an edge case. A lock file plus retries keeps the
+ * counter from losing updates (#49).
+ */
+function withLock<T>(fn: () => T): T {
+  const lockPath = `${DB_PATH}.lock`
+
+  for (let attempt = 0; attempt < 25; attempt++) {
+    try {
+      const fd = fs.openSync(lockPath, 'wx')
+
+      try {
+        return fn()
+      }
+      finally {
+        fs.closeSync(fd)
+        try {
+          fs.unlinkSync(lockPath)
+        }
+        catch {
+          // already gone
+        }
+      }
+    }
+    catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'EEXIST')
+        throw error
+
+      sleep(20)
+    }
+  }
+
+  throw new Error(`could not acquire ${lockPath}`)
 }
 
 export function add(dirPath: string): void {
@@ -170,7 +227,13 @@ export function add(dirPath: string): void {
       db.entries[key].weight = Math.max(1, Math.floor(db.entries[key].weight * DECAY_FACTOR))
   }
 
-  save(db)
+  try {
+    withLock(() => save(db))
+  }
+  catch {
+    // A prompt hook must never surface a write failure; losing one increment
+    // is acceptable, breaking the user's shell is not (#49).
+  }
 }
 
 export function query(): Database {

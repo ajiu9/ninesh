@@ -6,12 +6,12 @@ import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import * as p from '@clack/prompts'
 import { clipboard } from 'clipboard-n'
-import { parseGitUrl } from 'comuse-shared'
 import { execa } from 'execa'
 import c from 'picocolors'
 import { rootPath, uPath } from '../../constants'
 import { stripBom } from '../../utils'
 import { buildGitEnv } from './gitEnv'
+import { expandAlias, invalidRemoteMessage, isGitRemote, remoteKey } from './remote'
 import { resolveBaseDirs } from './resolve'
 
 const __dirname = fileURLToPath(new URL('.', import.meta.url))
@@ -41,10 +41,17 @@ export function run(args: ArgumentsCamelCase) {
 
 async function init(pathArg: string, baseDir?: string) {
   const config = await loadConfig(baseDir)
-  const repo = normalizeRepo(pathArg)
+  // Aliases first (`github://owner/repo`), then a real validation step: a local
+  // path used to be silently "repaired" by parseGitUrl() into `http://C/\...`
+  // and cloned into a nonsense directory (#44).
+  const repo = expandAlias(pathArg, config.alias)
+
+  if (!isGitRemote(repo))
+    throw new Error(invalidRemoteMessage(repo))
+
   // https://github.com/ajiu9/ninesh.git
   // => $BASE/github.com/ajiu9/ninesh
-  const key = parseGitUrl(repo).replace(/https?:\/\//, '')
+  const { key } = remoteKey(repo)
 
   const base = baseDir ?? await chooseBaseDirectory(config.base)
   const targetPath = path.join(base as string, key)
@@ -53,7 +60,7 @@ async function init(pathArg: string, baseDir?: string) {
   async function copyToClipboard(dir: string) {
     try {
       await clipboard.write(`cd ${dir}`)
-      p.log.info(`${c.green('📋  Copied to clipboard')}, just use Ctrl+V`)
+      p.log.info(`${c.green('馃搵  Copied to clipboard')}, just use Ctrl+V`)
     }
     catch {
       // Silently skip on headless/server environments
@@ -97,19 +104,6 @@ async function init(pathArg: string, baseDir?: string) {
   }
 
   await copyToClipboard(targetPath)
-
-  function normalizeRepo(url: string): string {
-    const alias = config.alias
-    const keys = Object.keys(alias)
-    for (const key of keys) {
-      // github://ajiu9/ninesh -> https://github.com/ajiu9/ninesh.git
-      if (url.startsWith(key)) {
-        url = `${alias[key] + url.substring(key.length)}.git`
-        break
-      }
-    }
-    return url
-  }
 }
 
 async function loadConfig(baseDir?: string): Promise<BasicConfigJson> {

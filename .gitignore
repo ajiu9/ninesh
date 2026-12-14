@@ -5,3 +5,5 @@ coverage
 temp
 *.log
 .idea
+
+tsconfig.tsbuildinfo

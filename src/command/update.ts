@@ -1,5 +1,5 @@
 import { existsSync, readFileSync, writeFileSync } from 'node:fs'
-import { homedir } from 'node:os'
+import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import * as p from '@clack/prompts'
@@ -7,7 +7,8 @@ import { execa } from 'execa'
 import c from 'picocolors'
 import semver from 'semver'
 import { stabilizeInstallPath } from '../app/shell/installPath'
-import { pkgJson } from '../constants'
+import { pkgJson, uPath } from '../constants'
+import { requireTty } from '../utils'
 
 const ZSH_MARKER = 'custom zsh'
 const BASH_MARKER = 'custom bash'
@@ -100,11 +101,11 @@ function getBashSourcePath(): string {
 }
 
 function getZshrcPath(): string {
-  return `${homedir()}/.zshrc`
+  return path.join(uPath, '.zshrc')
 }
 
 function getBashrcPath(): string {
-  return `${homedir()}/.bashrc`
+  return path.join(uPath, '.bashrc')
 }
 
 function getDefaultShell(): 'zsh' | 'bash' {
@@ -369,6 +370,7 @@ export async function run(options: UpdateOptions = {}): Promise<void> {
   }
 
   // Ask for confirmation
+  requireTty('ninesh update')
   const shouldUpdate = await p.confirm({
     message: `Update to ${c.cyan(`v${latestVersion}`)}?`,
     initialValue: true,

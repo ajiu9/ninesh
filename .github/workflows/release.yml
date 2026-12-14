@@ -30,4 +30,7 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
+      # 发版前必须绿：测试挂了就不该进 npm。
+      - run: pnpm test:unit
+
       - run: npm publish --provenance

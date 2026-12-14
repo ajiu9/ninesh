@@ -15,7 +15,12 @@ j() {
   fi
 
   local dir
-  dir=$(ninesh jump "$@")
+  # `ninesh jump` exits non-zero when nothing matches and prints the reason on
+  # stderr; capturing stdout only means the shell never echoes that twice.
+  if ! dir=$(ninesh jump "$@"); then
+    return 1
+  fi
+
   if [[ -n "$dir" && -d "$dir" ]]; then
     cd "$dir"
   elif [[ -n "$dir" ]]; then

@@ -38,6 +38,18 @@ export function buildGitEnv(repo: string, options: GitEnvOptions): NodeJS.Proces
 
   return {
     ...base,
-    GIT_SSH_COMMAND: `"${nodePath}" "${helperPath}"`,
+    GIT_SSH_COMMAND: `${quoteForShell(nodePath)} ${quoteForShell(helperPath)}`,
   }
+}
+
+/**
+ * POSIX single-quote quoting.
+ *
+ * git runs `GIT_SSH_COMMAND` through a shell, and double quotes do not protect
+ * a path containing `"`, `$()` or a backtick - all legal in POSIX file names.
+ * Single quotes protect everything except `'` itself, which is emitted as
+ * `'\''` (close, escaped quote, reopen) (#47).
+ */
+function quoteForShell(value: string): string {
+  return `'${value.replace(/'/g, `'\\''`)}'`
 }

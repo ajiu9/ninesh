@@ -5,6 +5,7 @@ import { homedir } from 'node:os'
 import path from 'node:path'
 import * as p from '@clack/prompts'
 import c from 'picocolors'
+import { requireTty } from '../../utils'
 import { expandHome, getSkillsConfigPath, KNOWN_APPS, loadSkillsConfig, saveSkillsConfig } from './config'
 import { createDirLink, readLinkTarget, removeDirLink, sameDirLink } from './link'
 
@@ -435,6 +436,7 @@ export interface SkillsArgs {
 
 export async function run(args: ArgumentsCamelCase<SkillsArgs>): Promise<void> {
   const action = args.action || 'sync'
+  requireTty(`ninesh skills ${action}`)
 
   switch (action) {
     case 'init':

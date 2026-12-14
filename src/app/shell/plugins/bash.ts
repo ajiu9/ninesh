@@ -1,4 +1,4 @@
-import { appendFile, existsSync, mkdirSync, readFile, writeFile } from 'node:fs'
+import { appendFile, existsSync, readFile, writeFile } from 'node:fs'
 import { homedir } from 'node:os'
 import * as path from 'node:path'
 import { promisify } from 'node:util'
@@ -12,7 +12,7 @@ const bashrcPath = path.join(home, '.bashrc')
 const bashProfilePath = path.join(home, '.bash_profile')
 
 /**
- * Bash 插件配置
+ * Bash 鎻掍欢閰嶇疆
  */
 export interface BashPluginConfig {
   name: string
@@ -21,12 +21,12 @@ export interface BashPluginConfig {
 }
 
 /**
- * 预定义的 Bash 插件
+ * 棰勫畾涔夌殑 Bash 鎻掍欢
  */
 export const BASH_PLUGINS: BashPluginConfig[] = [
   {
     name: 'aliases',
-    description: '常用别名',
+    description: '甯哥敤鍒悕',
     content: `
 # ninesh bash aliases
 alias ll='ls -alF'
@@ -41,7 +41,7 @@ alias egrep='egrep --color=auto'
   },
   {
     name: 'git',
-    description: 'Git 别名',
+    description: 'Git 鍒悕',
     content: `
 # ninesh git aliases
 alias gs='git status'
@@ -56,7 +56,7 @@ alias gco='git checkout'
   },
   {
     name: 'completion',
-    description: '自动补全增强',
+    description: '鑷姩琛ュ叏澧炲己',
     content: `
 # ninesh bash completion
 if [ -f /etc/bash_completion ]; then
@@ -76,17 +76,17 @@ fi
 ]
 
 /**
- * 添加内容到 bashrc
+ * 娣诲姞鍐呭鍒?bashrc
  */
 export async function addToBashrc(content: string, marker?: string): Promise<boolean> {
   try {
     const targetPath = existsSync(bashrcPath) ? bashrcPath : bashProfilePath
 
-    // 如果有标记，先移除旧内容
+    // 濡傛灉鏈夋爣璁帮紝鍏堢Щ闄ゆ棫鍐呭
     if (marker)
       await removeFromBashrc(marker)
 
-    // 添加新内容
+    // 娣诲姞鏂板唴瀹?
     const wrappedContent = marker
       ? `\n# <<< ${marker} <<<\n${content}\n# <<< ${marker} <<<\n`
       : `\n${content}`
@@ -100,7 +100,7 @@ export async function addToBashrc(content: string, marker?: string): Promise<boo
 }
 
 /**
- * 从 bashrc 移除标记内容
+ * 浠?bashrc 绉婚櫎鏍囪鍐呭
  */
 export async function removeFromBashrc(marker: string): Promise<boolean> {
   try {
@@ -124,7 +124,7 @@ export async function removeFromBashrc(marker: string): Promise<boolean> {
 }
 
 /**
- * 安装 Bash 插件
+ * 瀹夎 Bash 鎻掍欢
  */
 export async function installBashPlugin(pluginName: string): Promise<boolean> {
   const plugin = BASH_PLUGINS.find(p => p.name === pluginName)
@@ -135,23 +135,8 @@ export async function installBashPlugin(pluginName: string): Promise<boolean> {
 }
 
 /**
- * 获取 Bash 配置文件路径
+ * 鑾峰彇 Bash 閰嶇疆鏂囦欢璺緞
  */
 export function getBashConfigPath(): string {
   return existsSync(bashrcPath) ? bashrcPath : bashProfilePath
-}
-
-/**
- * 确保 Bash 配置文件存在
- */
-export function ensureBashConfigExists(): void {
-  const targetPath = getBashConfigPath()
-  if (!existsSync(targetPath)) {
-    const dir = path.dirname(targetPath)
-    if (!existsSync(dir))
-      mkdirSync(dir, { recursive: true })
-
-    // 创建空的配置文件
-    require('fs').writeFileSync(targetPath, '# Created by ninesh\n')
-  }
 }

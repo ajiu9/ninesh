@@ -8,14 +8,15 @@ import * as p from '@clack/prompts'
 import { execa } from 'execa'
 import fs from 'fs-extra'
 import c from 'picocolors'
+import { requireTty } from '../../utils'
 import { defaultServerConfig, type DeployConfig, type DeployProjectConfig, loadDeployConfig, saveDeployConfig } from './config'
 import { suggestDeployPaths } from './paths'
-import { ensurePackages, importFromCWD } from './utils'
 
 // ============================================================
 // init
 // ============================================================
 async function runInit(): Promise<void> {
+  requireTty('ninesh deploy init')
   p.intro(c.green('ninesh deploy init'))
 
   const existingConfig = await loadDeployConfig()
@@ -95,6 +96,7 @@ async function runInit(): Promise<void> {
 // add
 // ============================================================
 async function runAdd(config?: DeployConfig): Promise<void> {
+  requireTty('ninesh deploy add')
   if (!config)
     config = await loadDeployConfig()
 
@@ -257,6 +259,7 @@ async function runList(): Promise<void> {
 // remove
 // ============================================================
 async function runRemove(name?: string): Promise<void> {
+  requireTty('ninesh deploy remove')
   const config = await loadDeployConfig()
 
   if (config.projects.length === 0) {
@@ -326,15 +329,9 @@ async function runStart(): Promise<void> {
   p.log.info(`Webhook 路径: ${c.cyan(config.server.path)}`)
   p.log.info(`已配置项目: ${c.cyan(String(config.projects.length))} 个`)
 
-  // 检查并安装依赖
-  const installed = await ensurePackages(['github-webhook-handler'])
-  if (!installed) {
-    p.log.error(c.red('缺少必要依赖，无法启动服务'))
-    return
-  }
-
-  // 从 CWD 动态导入 github-webhook-handler（确保与 ensurePackages 安装位置一致）
-  const { default: createHandler } = await importFromCWD('github-webhook-handler')
+  // github-webhook-handler is a regular dependency now: installing it into the
+  // user's CWD at runtime modified their project without asking (#50).
+  const { default: createHandler } = await import('github-webhook-handler')
 
   const handler = createHandler({
     path: config.server.path,
@@ -385,9 +382,28 @@ async function runStart(): Promise<void> {
       return
     }
 
-    // 执行部署
-    await deployProject(project)
+    // 执行部署（同一项目串行，避免两次 push 同时操作同一个工作区）
+    await deploySerialized(project)
   })
+
+  // 端口被占用时原来是未捕获的 EADDRINUSE，直接带栈崩掉
+  server.on('error', (error: NodeJS.ErrnoException) => {
+    if (error.code === 'EADDRINUSE')
+      p.log.error(c.red(`端口 ${config.server.port} 已被占用；换端口或先停掉占用进程`))
+    else
+      p.log.error(c.red(`Webhook 服务启动失败: ${error.message}`))
+
+    process.exitCode = 1
+  })
+
+  const shutdown = (signal: string) => {
+    p.log.info(c.dim(`收到 ${signal}，等待进行中的部署结束后退出…`))
+    server.close(() => process.exit(0))
+    // 兜底：15s 内没关完就强退
+    setTimeout(() => process.exit(0), 15_000).unref()
+  }
+  process.once('SIGINT', () => shutdown('SIGINT'))
+  process.once('SIGTERM', () => shutdown('SIGTERM'))
 
   server.listen(config.server.port, () => {
     p.log.success(c.green(`Webhook 服务已启动: http://0.0.0.0:${config.server.port}${config.server.path}`))
@@ -397,6 +413,28 @@ async function runStart(): Promise<void> {
 // ============================================================
 // 部署逻辑
 // ============================================================
+const deployLocks = new Map<string, Promise<void>>()
+
+/**
+ * 同一项目串行部署。
+ *
+ * 两个 webhook 同时到达（或重推）时，原来会并发对同一个 sourceDir 执行
+ * reset/clean/pull，git 的 index.lock 冲突或被 clean 打断。
+ */
+async function deploySerialized(project: DeployProjectConfig): Promise<void> {
+  const previous = deployLocks.get(project.name) ?? Promise.resolve()
+  const run = previous.catch(() => {}).then(() => deployProject(project))
+  deployLocks.set(project.name, run)
+
+  try {
+    await run
+  }
+  finally {
+    if (deployLocks.get(project.name) === run)
+      deployLocks.delete(project.name)
+  }
+}
+
 async function deployProject(project: DeployProjectConfig): Promise<void> {
   p.log.step(c.cyan(`开始部署: ${project.name}`))
 

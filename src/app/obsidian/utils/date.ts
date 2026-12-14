@@ -34,18 +34,23 @@ export function formatDate(date: Date): CurrentTimeType {
   }
 }
 
-export function getWeek(date: Date) {
-  const firstDayOfYear = new Date(date.getFullYear(), 0, 1)
-  let firstWeekStartDay = firstDayOfYear.getDay()
-  if (firstWeekStartDay === 0)
-    firstWeekStartDay = 6
+/**
+ * ISO 8601 week number ("01".."53").
+ *
+ * The previous version started counting at the Monday of the week containing
+ * Jan 1, which is not ISO: week 1 is the week that contains Jan 4, so the last
+ * days of December can belong to week 1 of the next year and the first days of
+ * January to week 52/53 of the previous one (#51).
+ */
+export function getWeek(date: Date): string {
+  const target = new Date(Date.UTC(date.getFullYear(), date.getMonth(), date.getDate()))
+  // Monday = 1 … Sunday = 7
+  const day = target.getUTCDay() || 7
+  // Move to the Thursday of the current week; its year is the ISO week-year.
+  target.setUTCDate(target.getUTCDate() + 4 - day)
 
-  else
-    firstWeekStartDay -= 1
+  const yearStart = new Date(Date.UTC(target.getUTCFullYear(), 0, 1))
+  const week = Math.ceil(((target.getTime() - yearStart.getTime()) / 86_400_000 + 1) / 7)
 
-  firstDayOfYear.setDate(firstDayOfYear.getDate() - firstWeekStartDay)
-  const diffDays = (date.getTime() - firstDayOfYear.getTime()) / (1000 * 60 * 60 * 24)
-  const weekNumber = Math.floor(diffDays / 7) + 1
-
-  return weekNumber.toString().padStart(2, '0')
+  return String(week).padStart(2, '0')
 }

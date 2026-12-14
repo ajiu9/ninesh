@@ -3,8 +3,12 @@
 # ninesh jump — autojump-style directory navigation (bash)
 # ============================================================
 
-# Record every directory change in the background
+# Record a directory change in the background, but only when it actually changed:
+# PROMPT_COMMAND runs before every prompt, so an unconditional fork started a node
+# process (80-150ms) on every Enter press.
 _jump_prompt() {
+  [[ -n "${_JUMP_LAST_PWD:-}" && "$PWD" == "$_JUMP_LAST_PWD" ]] && return
+  _JUMP_LAST_PWD="$PWD"
   (ninesh jump --add "$PWD" &>/dev/null &)
 }
 
@@ -16,7 +20,12 @@ j() {
   fi
 
   local dir
-  dir=$(ninesh jump "$@")
+  # `ninesh jump` exits non-zero when nothing matches and prints the reason on
+  # stderr; capturing stdout only means the shell never echoes that twice.
+  if ! dir=$(ninesh jump "$@"); then
+    return 1
+  fi
+
   if [[ -n "$dir" && -d "$dir" ]]; then
     cd "$dir"
   elif [[ -n "$dir" ]]; then

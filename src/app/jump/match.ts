@@ -132,6 +132,9 @@ function proximityBonus(cwd: string, dirPath: string): number {
  * 1. Filter: query must match at least one path segment (not the full path)
  * 2. Score: weight × recency × (1 + quality + proximityBonus)
  *
+ * @param query - What the user typed
+ * @param db - Jump database
+ * @param maxResults - How many matches to return (default 10)
  * @param cwd - Current working directory for proximity boost
  */
 export function search(query: string, db: Database, maxResults = 10, cwd?: string): MatchResult[] {

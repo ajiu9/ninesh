@@ -1,0 +1,49 @@
+name: ci
+
+on:
+  # Runs after a merge, plus on demand. `pull_request` is intentionally absent:
+  # every PR in this repository is opened by github-actions[bot], and GitHub
+  # parks those runs in `action_required` (a maintainer has to approve them by
+  # hand), which left every PR stuck on a pending check. Enable it again once
+  # the repository stops gating bot-authored runs.
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  check:
+    name: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: pnpm/action-setup@v4
+        with:
+          version: 10
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Unit tests
+        run: pnpm test:unit
+
+      - name: Build
+        run: pnpm build
+
+      - name: Lint
+        run: pnpm lint
+
+      - name: Typecheck
+        run: pnpm check
