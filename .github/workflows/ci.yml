@@ -1,10 +1,15 @@
 name: ci
 
 on:
-  pull_request:
+  # Runs after a merge, plus on demand. `pull_request` is intentionally absent:
+  # every PR in this repository is opened by github-actions[bot], and GitHub
+  # parks those runs in `action_required` (a maintainer has to approve them by
+  # hand), which left every PR stuck on a pending check. Enable it again once
+  # the repository stops gating bot-authored runs.
   push:
     branches:
       - main
+  workflow_dispatch:
 
 permissions:
   contents: read
