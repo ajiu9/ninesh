@@ -21,6 +21,8 @@ Ajiu9's daily shell companion — a CLI toolkit that supercharges your terminal 
 npm install -g ninesh
 ```
 
+Requires Node.js 20 or newer (`engines` in `package.json`).
+
 ## Commands
 
 ```
@@ -77,7 +79,7 @@ ninesh obsidian -d -n
 |-------|--------|-------------|
 | ![daily](https://raw.githubusercontent.com/ajiu9/shell/main/static/img/obsiflow-daily.png) | ![weekly](https://raw.githubusercontent.com/ajiu9/shell/main/static/img/obsiflow-weekly.png) | ![task](https://raw.githubusercontent.com/ajiu9/shell/main/static/img/obsiflow-task-weekly.png) |
 
-On first run, a config file is created at `~/.config/ninesh/.obsidian/config.json` where you can customize template paths and target directories.
+On first run, a config file is created at `~/.ninesh/.obsidian/config.json` where you can customize template paths and target directories.
 
 ---
 
@@ -428,7 +430,7 @@ ninesh update
 ninesh update -c
 ```
 
-Ninesh also checks for updates automatically in the background when you run any command.
+Run `ninesh update` to check for and install a newer version. (There is no background update check.)
 
 ## Configuration
 

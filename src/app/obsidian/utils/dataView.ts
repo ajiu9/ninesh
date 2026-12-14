@@ -1,3 +1,8 @@
+/* eslint-disable ts/ban-ts-comment */
+// @ts-nocheck
+// This module is a snippet for Obsidian's Dataview runtime: it uses the
+// host-provided `dv` global and dynamic dataview shapes, so it is not
+// type-checked here. `run.ts` still imports `getTasksData()` from it.
 /* eslint-disable no-eval */
 
 import { getWeek } from './date'

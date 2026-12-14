@@ -1,4 +1,4 @@
-import type { ArgumentsCamelCase } from 'yargs'
+﻿import type { ArgumentsCamelCase } from 'yargs'
 import type { CurrentTimeType } from './utils/index'
 import { existsSync } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
@@ -43,7 +43,7 @@ export async function run(argsOptions: ArgumentsCamelCase) {
   if (args.next && ['daily', 'saturday', 'sunday'].includes(target)) now.setDate(now.getDate() + 1)
   if (args.next && target === 'weekly') now.setDate(now.getDate() + 7)
   const currentTime: CurrentTimeType = formatDate(now)
-  const nameEnum = {
+  const nameEnum: Record<string, keyof CurrentTimeType> = {
     daily: 'time',
     saturday: 'time',
     sunday: 'time',
@@ -76,7 +76,7 @@ export async function run(argsOptions: ArgumentsCamelCase) {
 
   // The target directory may not exist yet (first run, fresh vault): create it
   // instead of failing with ENOENT from writeFile (#24).
-  const filePath = notePath(config[target].target, fileName)
+  const filePath = notePath(config[target].target, String(fileName))
   await mkdir(path.dirname(filePath), { recursive: true })
   await writeFile(filePath, targetTemplateData)
 
