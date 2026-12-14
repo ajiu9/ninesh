@@ -26,6 +26,9 @@ importers:
       fs-extra:
         specifier: ^11.2.0
         version: 11.2.0
+      github-webhook-handler:
+        specifier: ^2.1.18
+        version: 2.1.18
       op-pkg:
         specifier: ^0.0.3
         version: 0.0.3
@@ -69,9 +72,6 @@ importers:
       fast-glob:
         specifier: ^3.3.2
         version: 3.3.2
-      github-webhook-handler:
-        specifier: ^2.1.18
-        version: 2.1.18
       jiti:
         specifier: ^2.4.2
         version: 2.4.2

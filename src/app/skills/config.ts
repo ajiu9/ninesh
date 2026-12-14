@@ -1,7 +1,8 @@
 import { existsSync } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
-import { homedir } from 'node:os'
 import path from 'node:path'
+import { rootPath, uPath } from '../../constants'
+
 import { stripBom } from '../../utils'
 
 export interface SkillsConfig {
@@ -9,8 +10,8 @@ export interface SkillsConfig {
   targets: Record<string, string>
 }
 
-const home = homedir()
-const configDir = path.join(home, '.ninesh')
+const home = uPath
+const configDir = rootPath
 const configPath = path.join(configDir, 'config.json')
 
 /** 预定义的应用扫描列表：app名 → 检测目录 */

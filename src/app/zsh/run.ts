@@ -3,18 +3,18 @@ import { execSync } from 'node:child_process'
 import fs from 'node:fs'
 import fsp from 'node:fs/promises'
 
-import { homedir } from 'node:os'
 import path from 'node:path'
 import process from 'node:process'
 import { fileURLToPath } from 'node:url'
 import * as p from '@clack/prompts'
 import c from 'picocolors'
 
+import { uPath } from '../../constants'
 import { pushStringToTarget } from '../../utils'
 import { stabilizeInstallPath } from '../shell/installPath'
 import { initPwsh } from '../shell/plugins/pwsh'
 
-const _homeDir = homedir()
+const _homeDir = uPath
 const zshrcPath = path.join(_homeDir, '.zshrc')
 const bashrcPath = path.join(_homeDir, '.bashrc')
 

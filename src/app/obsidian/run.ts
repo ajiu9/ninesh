@@ -1,4 +1,4 @@
-﻿import type { ArgumentsCamelCase } from 'yargs'
+import type { ArgumentsCamelCase } from 'yargs'
 import type { CurrentTimeType } from './utils/index'
 import { existsSync } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'

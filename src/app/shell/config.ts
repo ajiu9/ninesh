@@ -1,7 +1,8 @@
 import { existsSync } from 'node:fs'
 import { mkdir, readFile, writeFile } from 'node:fs/promises'
-import { homedir } from 'node:os'
 import * as path from 'node:path'
+
+import { rootPath } from '../../constants'
 
 export interface ShellConfig {
   defaultShell: string
@@ -9,8 +10,7 @@ export interface ShellConfig {
   lastChecked: string
 }
 
-const home = homedir()
-const configDir = path.join(home, '.ninesh')
+const configDir = rootPath
 const configPath = path.join(configDir, 'shell.json')
 
 /**

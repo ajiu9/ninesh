@@ -31,11 +31,22 @@ describe('buildGitEnv', () => {
       base: BASE,
     })
 
-    assert.equal(env.GIT_SSH_COMMAND, `"${NODE}" "${HELPER}"`)
+    assert.equal(env.GIT_SSH_COMMAND, `'${NODE}' '${HELPER}'`)
     // the inherited environment is kept
     assert.equal(env.PATH, '/usr/bin')
     // the old `GIT_SSH` variable is no longer used
     assert.equal(env.GIT_SSH, '/old/helper')
+  })
+
+  it('escapes single quotes in the install path', () => {
+    const env = buildGitEnv('git@github.com:ajiu9/ninesh.git', {
+      helperPath: '/Users/o\'brien/ninesh/ssh.js',
+      nodePath: '/usr/bin/node',
+      base: {},
+    })
+
+    // '…'\''…' is the POSIX way to put a literal quote inside single quotes
+    assert.equal(env.GIT_SSH_COMMAND, `'/usr/bin/node' '/Users/o'\\''brien/ninesh/ssh.js'`)
   })
 
   it('does not touch the environment for an HTTPS remote', () => {
@@ -51,7 +62,7 @@ describe('buildGitEnv', () => {
   it('defaults to the running node binary', () => {
     const env = buildGitEnv('ssh://git@example.com/x.git', { helperPath: HELPER, base: BASE })
 
-    assert.match(env.GIT_SSH_COMMAND as string, /".+" ".+"/)
-    assert.ok((env.GIT_SSH_COMMAND as string).endsWith(`"${HELPER}"`))
+    assert.match(env.GIT_SSH_COMMAND as string, /^'.+' '.+'$/)
+    assert.ok((env.GIT_SSH_COMMAND as string).endsWith(`'${HELPER}'`))
   })
 })

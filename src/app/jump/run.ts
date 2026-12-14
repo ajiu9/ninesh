@@ -42,7 +42,9 @@ export async function run(args: ArgumentsCamelCase<JumpArgs>): Promise<void> {
   const results = search(args.query, db, 1, process.cwd())
 
   if (results.length === 0) {
-    p.log.error(c.red(`No matching directory for: ${args.query}`))
+    // stderr, not clack: the shell `j()` captures stdout, so a p.log.error on
+    // stdout made the wrapper print the message a second time (#48).
+    console.error(`ninesh: no matching directory for "${args.query}"`)
     process.exit(1)
   }
 
